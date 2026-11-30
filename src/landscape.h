@@ -135,6 +135,9 @@ void DrawFoundation(TileInfo *ti, Foundation f);
 
 void DoClearSquare(TileIndex tile);
 void RunTileLoop();
+TileIndex TileLoopBlockTile(uint32_t block, uint i);
+uint32_t TileLoopBlockState(uint32_t state, uint map_bits);
+uint32_t NextTileLoopBlock(uint32_t block, uint map_bits);
 
 void InitializeLandscape();
 bool GenerateLandscape(uint8_t mode);
