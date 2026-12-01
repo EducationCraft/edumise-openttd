@@ -799,6 +799,96 @@ std::tuple<CommandCost, Money> CmdClearArea(DoCommandFlags flags, TileIndex tile
 
 TileIndex _cur_tileloop_tile;
 
+/* Maximal length LFSR feedback terms, from 12-bit (for 64x64 maps) to 24-bit (for 4096x4096 maps).
+ * Extracted from http://www.ece.cmu.edu/~koopman/lfsr/ */
+static const uint32_t _tile_loop_feedbacks[] = {
+	0xD8F, 0x1296, 0x2496, 0x4357, 0x8679, 0x1030E, 0x206CD, 0x403FE, 0x807B8, 0x1004B2, 0x2006A8, 0x4004B2, 0x800B87
+};
+static_assert(lengthof(_tile_loop_feedbacks) == 2 * MAX_MAP_SIZE_BITS - 2 * MIN_MAP_SIZE_BITS + 1);
+
+/** Next state of the Galois LFSR with the given feedback term. */
+static inline uint32_t NextTileLoopState(uint32_t state, uint32_t feedback)
+{
+	return (state >> 1) ^ (-(int32_t)(state & 1) & feedback);
+}
+
+/* EduCraft: the per-tile loop reads tiles in random order across the whole map. On a 4096 x 4096 map
+ * that is 65,536 cache and TLB misses per tick in a 256 MB tile array, ~6.5 ms per tick in the browser,
+ * which school notebooks cannot sustain. From TILE_LOOP_BLOCK_MIN_MAP_BITS on, the LFSR therefore walks
+ * blocks of TILE_LOOP_BLOCK_SIZE tiles that lie close together in memory: block b covers every 2nd tile
+ * of the span (b >> 1) of 2 * TILE_LOOP_BLOCK_SIZE tiles, starting at parity (b & 1). Every 2nd tile, so
+ * that a tile never runs right after its X neighbour in the same tick (flooding spreads to neighbours).
+ * Every tile still runs exactly once per TILE_UPDATE_FREQUENCY ticks; the order is deterministic, so
+ * server and clients of the same build stay in sync. Smaller maps keep the upstream per-tile loop. */
+static constexpr uint TILE_LOOP_BLOCK_LOG = 6;
+static constexpr uint TILE_LOOP_BLOCK_SIZE = 1U << TILE_LOOP_BLOCK_LOG;
+static constexpr uint TILE_LOOP_BLOCK_MIN_MAP_BITS = 22; ///< 2048 x 2048 and bigger.
+static_assert(TILE_LOOP_BLOCK_MIN_MAP_BITS - TILE_LOOP_BLOCK_LOG >= 2 * MIN_MAP_SIZE_BITS);
+static_assert(TILE_LOOP_BLOCK_MIN_MAP_BITS - TILE_LOOP_BLOCK_LOG >= TILE_UPDATE_FREQUENCY_LOG);
+
+/**
+ * Tiles of one tile loop block (EduCraft, maps of at least TILE_LOOP_BLOCK_MIN_MAP_BITS).
+ * @param block Block number.
+ * @param i Position in the block, below TILE_LOOP_BLOCK_SIZE.
+ * @return The tile.
+ */
+TileIndex TileLoopBlockTile(uint32_t block, uint i)
+{
+	return TileIndex{(block >> 1) * 2 * TILE_LOOP_BLOCK_SIZE + (block & 1) + 2 * i};
+}
+
+/**
+ * Block loop state for a map with the given number of tile bits (EduCraft).
+ * @param state Current _cur_tileloop_tile; a save from the per-tile loop holds a tile, not a block.
+ * @param map_bits Map::LogX() + Map::LogY(), at least TILE_LOOP_BLOCK_MIN_MAP_BITS.
+ * @return A non-zero block number below 2 ^ (map_bits - TILE_LOOP_BLOCK_LOG).
+ */
+uint32_t TileLoopBlockState(uint32_t state, uint map_bits)
+{
+	const uint block_bits = map_bits - TILE_LOOP_BLOCK_LOG;
+	if (state >= (1U << block_bits)) state >>= TILE_LOOP_BLOCK_LOG;
+	return state == 0 ? 1 : state;
+}
+
+/**
+ * Next block of the block loop (EduCraft).
+ * @param block Current block, non-zero.
+ * @param map_bits Map::LogX() + Map::LogY(), at least TILE_LOOP_BLOCK_MIN_MAP_BITS.
+ * @return The next block; the sequence visits every block except 0 once per 2 ^ (map_bits - TILE_LOOP_BLOCK_LOG) - 1 steps.
+ */
+uint32_t NextTileLoopBlock(uint32_t block, uint map_bits)
+{
+	return NextTileLoopState(block, _tile_loop_feedbacks[map_bits - TILE_LOOP_BLOCK_LOG - 2 * MIN_MAP_SIZE_BITS]);
+}
+
+static void RunTileLoopBlock(uint32_t block)
+{
+	for (uint i = 0; i < TILE_LOOP_BLOCK_SIZE; i++) {
+		TileIndex tile = TileLoopBlockTile(block, i);
+		_tile_type_procs[GetTileType(tile)]->tile_loop_proc(tile);
+	}
+}
+
+/** Block variant of RunTileLoop for big maps (EduCraft). */
+static void RunTileLoopBlocks(uint map_bits)
+{
+	uint count = 1 << (map_bits - TILE_LOOP_BLOCK_LOG - TILE_UPDATE_FREQUENCY_LOG);
+	uint32_t block = TileLoopBlockState(_cur_tileloop_tile.base(), map_bits);
+
+	/* Manually update block 0 every TILE_UPDATE_FREQUENCY ticks - the LFSR never iterates over it itself. */
+	if (TimerGameTick::counter % TILE_UPDATE_FREQUENCY == 0) {
+		RunTileLoopBlock(0);
+		count--;
+	}
+
+	while (count--) {
+		RunTileLoopBlock(block);
+		block = NextTileLoopBlock(block, map_bits);
+	}
+
+	_cur_tileloop_tile = TileIndex{block};
+}
+
 /**
  * Gradually iterate over all tiles on the map, calling their TileLoopProcs once every TILE_UPDATE_FREQUENCY ticks.
  */
@@ -806,21 +896,20 @@ void RunTileLoop()
 {
 	PerformanceAccumulator framerate(PerformanceElement::GameLoopLandscape);
 
+	const uint map_bits = Map::LogX() + Map::LogY();
+	if (map_bits >= TILE_LOOP_BLOCK_MIN_MAP_BITS) {
+		RunTileLoopBlocks(map_bits);
+		return;
+	}
+
 	/* The pseudorandom sequence of tiles is generated using a Galois linear feedback
 	 * shift register (LFSR). This allows a deterministic pseudorandom ordering, but
 	 * still with minimal state and fast iteration. */
-
-	/* Maximal length LFSR feedback terms, from 12-bit (for 64x64 maps) to 24-bit (for 4096x4096 maps).
-	 * Extracted from http://www.ece.cmu.edu/~koopman/lfsr/ */
-	static const uint32_t feedbacks[] = {
-		0xD8F, 0x1296, 0x2496, 0x4357, 0x8679, 0x1030E, 0x206CD, 0x403FE, 0x807B8, 0x1004B2, 0x2006A8, 0x4004B2, 0x800B87
-	};
-	static_assert(lengthof(feedbacks) == 2 * MAX_MAP_SIZE_BITS - 2 * MIN_MAP_SIZE_BITS + 1);
-	const uint32_t feedback = feedbacks[Map::LogX() + Map::LogY() - 2 * MIN_MAP_SIZE_BITS];
+	const uint32_t feedback = _tile_loop_feedbacks[map_bits - 2 * MIN_MAP_SIZE_BITS];
 
 	/* We update every tile every TILE_UPDATE_FREQUENCY ticks, so divide the map size by 2^TILE_UPDATE_FREQUENCY_LOG = TILE_UPDATE_FREQUENCY */
 	static_assert(2 * MIN_MAP_SIZE_BITS >= TILE_UPDATE_FREQUENCY_LOG);
-	uint count = 1 << (Map::LogX() + Map::LogY() - TILE_UPDATE_FREQUENCY_LOG);
+	uint count = 1 << (map_bits - TILE_UPDATE_FREQUENCY_LOG);
 
 	TileIndex tile = _cur_tileloop_tile;
 	/* The LFSR cannot have a zeroed state. */
@@ -836,7 +925,7 @@ void RunTileLoop()
 		_tile_type_procs[GetTileType(tile)]->tile_loop_proc(tile);
 
 		/* Get the next tile in sequence using a Galois LFSR. */
-		tile = TileIndex{(tile.base() >> 1) ^ (-(int32_t)(tile.base() & 1) & feedback)};
+		tile = TileIndex{NextTileLoopState(tile.base(), feedback)};
 	}
 
 	_cur_tileloop_tile = tile;
