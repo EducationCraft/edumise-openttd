@@ -20,8 +20,8 @@ NAME=browser-sync-$$
 PID=
 cleanup() {
   docker rm -f "$NAME" >/dev/null 2>&1 || true
-  [ -n "$PID" ] && kill "$PID" 2>/dev/null || true
-  rm -rf "$WORK"
+  if [ -n "$PID" ]; then kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; fi
+  rm -rf "$WORK" || true
 }
 trap cleanup EXIT
 mkdir -p "$OUT" "$WORK/web" "$WORK/data"

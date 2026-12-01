@@ -38,6 +38,7 @@ const SAVE_EVERY = Number(env('SAVE_EVERY', '300'));
 const SAMPLE_S = 5;
 /** Seconds of CDP sampling profile of the first client before the phases; needs a --profiling-funcs client build. */
 const PROFILE_S = Number(env('PROFILE_S', '0'));
+const PROFILE_DELAY_S = Number(env('PROFILE_DELAY_S', '0'));
 const LOG = env('RIG_LOG', 'browser-sync.jsonl');
 const SERVER_LOG = env('SERVER_LOG', '');
 const GAME_KEY = 'c000000000001';
@@ -103,6 +104,7 @@ interface Client {
 
 /** Sampling profiler only (Profiler domain); prints self time per function, per 27 ms tick slot. */
 async function profile(cdp: CDPSession): Promise<void> {
+  await sleep(PROFILE_DELAY_S * 1000);
   await cdp.send('Profiler.enable');
   await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
   await cdp.send('Profiler.start');
