@@ -167,6 +167,7 @@ spending and goes to a human as `loaninit ok:false` instead of being refunded.
 
 | File | Why |
 |---|---|
+| `src/landscape.cpp`, `src/landscape.h`, `src/tests/test_tile_loop_blocks.cpp` | Block tile loop: on maps of 2048 x 2048 and bigger the tile-loop LFSR walks blocks of 64 nearby tiles (every 2nd tile of a 128-tile span) instead of single random tiles. Every tile still runs once per 256 ticks; per-tick cost on 4096 x 4096 drops from ~6.5 ms to ~2.7 ms in the browser (65,536 cache/TLB misses per tick before). Smaller maps keep the upstream loop. Network-synced: server and client must come from the same build anyway. |
 | `src/economy_type.h` | A1: `LOAN_INTERVAL = 75000`, so the max loan £300,000 (12 300 000 Kč) is exactly 4 steps. Affects every build, single-player too. |
 | `src/table/settings/network_settings.ini`, `src/settings_type.h` | A2: `network.edu_wallet_mode` (server-only, not saved, default off). |
 | `src/network/network_edu.{h,cpp}`, `src/network/CMakeLists.txt` | A3/A5 logic: gated commands, admission map. New files, no upstream conflict. |
