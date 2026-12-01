@@ -60,6 +60,19 @@ in, not an attacker out.
 at most 3 per team, one `requestId` per intent). A class with more than 15 pupils needs pairs here;
 pupils without a team can only watch. Same rules as the EduMise teacher editor (`slotyZPrirazeni`).
 
+**Pupil self-start.** `GET /wallet/me/sessions` also returns `ownClass` (`{classId, className, session,
+startBlocked}`, or `null` until the class server has booted once). While that world is stopped the pupil
+sees *Zapnout svět na 2 hodiny* (`POST /wallet/me/session {action:"start", requestId}`; the class comes
+from the token only), or the reason it cannot be started (`startBlocked`: `teacher`, `hours`, `limit`,
+`no_team`). `zak()` is the one pupil state machine: it polls every 10 s, shows the boot progress while
+the world is `starting`, joins by itself once it runs (whoever started it) and takes the pupil back to
+the gate when a ticket refresh says the session ended. A manager gets *Zakázat / Povolit žákům zapínání
+světa* per class (`action: lock` / `unlock` on `POST /wallet/classes/<id>/session`) and *Ukončit a
+zakázat žákům zapínání* on the stop confirmation. With a wallet that sends neither `ownClass` nor
+`pupilStart` the gate behaves as before. Pupil-path texts and the new teacher texts live in the table
+`T` in `brana.js` (cs, en, es, sk, de); the language is the `educraft_lang` cookie, else Czech. The
+remaining teacher texts are still Czech literals.
+
 **Deposit from inside the game.** A pupil opens *Finance → Vklad diamantů* in the game: a native
 window (`src/edu_wallet_gui.cpp`) shows the wallet balance, picks an amount with −10/−1/+1/+10/Vše
 (no text field, so touch devices need no keyboard) and shows what the company gets in Kč. The game
