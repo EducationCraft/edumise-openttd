@@ -368,9 +368,14 @@ if(EMSCRIPTEN)
     # Allow heap-growth, and start with a bigger memory size.
     target_link_libraries(WASM::WASM INTERFACE "-s ALLOW_MEMORY_GROWTH=1")
     target_link_libraries(WASM::WASM INTERFACE "-s INITIAL_MEMORY=33554432")
-    target_link_libraries(WASM::WASM INTERFACE "-s DISABLE_EXCEPTION_CATCHING=0")
+    # EduCraft: native WebAssembly exceptions instead of upstream's JavaScript-based ones
+    # ("-s DISABLE_EXCEPTION_CATCHING=0"). With those, every call made while a destructor is pending
+    # leaves wasm through a JS invoke_* trampoline: the tile loop alone did that 65,536 times per tick
+    # on a 4096 x 4096 map. Needs Chrome 95 / Firefox 100 / Safari 15.2.
+    target_link_libraries(WASM::WASM INTERFACE "-fwasm-exceptions")
+    target_link_libraries(openttd_test PRIVATE "-fwasm-exceptions")
     target_link_libraries(WASM::WASM INTERFACE "-s WASM_BIGINT")
-    add_definitions(-s DISABLE_EXCEPTION_CATCHING=0)
+    add_definitions(-fwasm-exceptions)
 
     # Export functions to Javascript.
     target_link_libraries(WASM::WASM INTERFACE "-s EXPORTED_FUNCTIONS='[\"_main\", \"_em_openttd_add_server\", \"_em_openttd_edu_wallet\"]' -s EXPORTED_RUNTIME_METHODS='[\"cwrap\", \"HEAPU8\"]'")
