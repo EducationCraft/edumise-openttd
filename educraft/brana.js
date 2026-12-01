@@ -105,7 +105,11 @@
       credentials: 'include',
       body: '{}'
     });
-    if (!odpoved.ok) throw new Error('refresh ' + odpoved.status);
+    if (!odpoved.ok) {
+      var e = new Error('refresh ' + odpoved.status);
+      e.odhlasen = odpoved.status === 401; // session cookie chybi nebo vyprsela
+      throw e;
+    }
     var data = await odpoved.json();
     idToken = data.idToken || null;
     return idToken;
@@ -137,12 +141,14 @@
 
   // Spolecna hra: ramecek se pripoji na listek z hashe, dalsi listky dostava zpravou.
   // Jmeno hrace z listku (contract §3.2), jinak vychozi; prazdne jmeno hra odmitne.
+  var obnova = null; // jedina smycka obnovy listku: jen ta od aktualni hry smi zaka vratit do brany
   function hrajSListkem(ziskejListek, prvni, jmeno) {
     // p=1: hra ukaze okno penezenky (vklad diamantu), jen zakovi ve vlastni tride (divak cizi tridy ne, D19).
     hraZaka = jeZak && prvni.role === 'pupil';
     spust('#w=' + encodeURIComponent(prvni.url) + '&n=' + encodeURIComponent(prvni.playerName || jmeno) + (hraZaka ? '&p=1' : ''));
     // Skryta zalozka listek nepotrebuje; 403/404/409 = hodina skoncila nebo pristup zmizel, dalsi pokusy jsou zbytecne.
-    var obnova = setInterval(async function () {
+    clearInterval(obnova);
+    obnova = setInterval(async function () {
       if (document.hidden) return;
       try {
         var r = await ziskejListek();
@@ -271,7 +277,12 @@
   function cekejNaHodinu(znovu) {
     zastavPrubeh();
     oznam(t('noLessonTitle'), t(znovu ? 'waitTeacherAuto' : 'waitTeacher'));
-    if (znovu) setTimeout(znovu, 10 * 1000);
+    if (znovu) poChvili(znovu);
+  }
+
+  // Skryta zalozka se penezenky nepta; casovac bezi dal, po navratu se dotaz do 10 s obnovi.
+  function poChvili(akce) {
+    setTimeout(function () { if (document.hidden) poChvili(akce); else akce(); }, CEKANI_ZAK_MS);
   }
 
   async function vstup(ziskejListek, jmeno, znovu) {
@@ -279,8 +290,7 @@
     try {
       r = await ziskejListek();
     } catch (e) {
-      oznam(t('netTitle'), t('netMsg'));
-      return;
+      r = { status: 0 };
     }
     if (r.status === 200) {
       if (!prubehEl) oznam(t('connTitle'), t('connMsg'));
@@ -289,10 +299,14 @@
       return;
     }
     if (r.error === 'no_session') { cekejNaHodinu(znovu); return; }
-    if (r.error === 'wallet_not_found') { oznam(t('notPilotTitle'), t('notPilotMsg')); return; }
-    if (r.status === 403) { oznam(t('noAccessTitle'), t('noAccessMsg')); return; }
-    if (r.status === 404) { oznam(t('notFoundTitle'), t('notFoundMsg')); return; }
-    oznam(t('cantPlayTitle'), t('tryLater'));
+    // Konecna chyba: ukazatel startu nesmi tikat dal a zak dostane cestu zpet do zak() (svet muze bezet).
+    zastavPrubeh();
+    if (r.status === 0) oznam(t('netTitle'), t('netMsg'));
+    else if (r.error === 'wallet_not_found') oznam(t('notPilotTitle'), t('notPilotMsg'));
+    else if (r.status === 403) oznam(t('noAccessTitle'), t('noAccessMsg'));
+    else if (r.status === 404) oznam(t('notFoundTitle'), t('notFoundMsg'));
+    else oznam(t('cantPlayTitle'), t('tryLater'));
+    if (jeZak) { vycisti(); tridyEl.appendChild(tlacitko(t('retry'), function () { zak(); })); }
   }
 
   // Kolo dotazu zaka: kazde volani zak() a spustSvet() ho zvysi; odpoved nebo casovac starsiho kola se zahodi.
@@ -301,7 +315,7 @@
   var cekaOd = 0; // kdy se objevil ukazatel startu (plati, dokud je videt)
 
   function zaChvili(k) {
-    setTimeout(function () { if (k === kolo) zak(true); }, CEKANI_ZAK_MS);
+    poChvili(function () { if (k === kolo) zak(true); });
   }
 
   // Bez deep linku se po no_session vraci do zak(): hodina skoncila, zak ma videt svet sve tridy.
@@ -359,8 +373,10 @@
     if (!tiche) oznam(t('moment'), t('looking'));
     var odkaz = odkazZHashe();
     if (odkaz.c) { zakVeTride(odkaz.c); return; }
-    var r = await penezenka('GET', '/me/sessions').catch(function () { return { status: 0 }; });
+    var r = await penezenka('GET', '/me/sessions').catch(function (e) { return { status: e && e.odhlasen ? 401 : 0 }; });
     if (k !== kolo) return;
+    // Prihlaseni vyprselo: dalsi dotazy by jen kazdych 10 s volaly /auth/refresh. Konec smycky, odkaz na prihlaseni.
+    if (r.status === 401) { zastavPrubeh(); vycisti(); odmitni(null); return; }
     var vyprselo = prubehEl && Date.now() - cekaOd > CEKANI_MAX_MS;
     // Tichy dotaz selhal: obrazovka zustava, dalsi pokus za 10 s.
     if (tiche && r.status !== 200) { if (vyprselo) nejdeZapnout(); else zaChvili(k); return; }
@@ -388,19 +404,25 @@
       cekejNaHodinu(function () { if (k === kolo) zak(true); });
       return;
     }
-    if (hodiny.length === 1 && hodiny[0].own) {
+    var vlastni = hodiny.filter(function (h) { return h.own; })[0];
+    // Ukazatel startu = zak ceka na svuj svet: pripojit ho i kdyz bezi dalsi trida skoly (jinak by skoncil u vyberu).
+    if (vlastni && (hodiny.length === 1 || prubehEl)) {
       // Tlacitko „Zapnout“ uz neni k nicemu; ukazatel startu zustava do pripojeni.
       if (!prubehEl) tridyEl.replaceChildren();
-      zakVeTride(hodiny[0].classId);
+      zakVeTride(vlastni.classId);
       return;
     }
     zastavPrubeh();
     var uklada = stav === 'stopping';
     var titulek = uklada ? t('savingTitle') : 'Doprava';
     var text = t(uklada ? 'savingMsg' : 'pickMsg');
-    // kolo++ pri vstupu do tridy: dotaz nize nesmi bezet pod hrou.
+    // kolo++ pri vstupu do tridy: dotaz nize nesmi bezet pod hrou. Tlacitka se behem pripojovani vypnou (zadny druhy vstup).
     var volby = hodiny.map(function (h) {
-      return [t(h.own ? 'playBtn' : 'watchBtn', { cls: h.className }), function () { kolo++; zakVeTride(h.classId); }];
+      return [t(h.own ? 'playBtn' : 'watchBtn', { cls: h.className }), function () {
+        kolo++;
+        Array.prototype.forEach.call(tridyEl.children, function (b) { b.disabled = true; });
+        zakVeTride(h.classId);
+      }];
     });
     if (stav === 'stopped' && !moje.startBlocked) volby.unshift([t('startBtnOwn'), spustSvet]);
     var popisky = volby.map(function (v) { return v[0]; }).join('\n');

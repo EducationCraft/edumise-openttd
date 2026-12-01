@@ -69,7 +69,8 @@ the world is `starting`, joins by itself once it runs (whoever started it) and t
 the gate when a ticket refresh says the session ended. A manager gets *Zakázat / Povolit žákům zapínání
 světa* per class (`action: lock` / `unlock` on `POST /wallet/classes/<id>/session`) and *Ukončit a
 zakázat žákům zapínání* on the stop confirmation. With a wallet that sends neither `ownClass` nor
-`pupilStart` the gate behaves as before. Pupil-path texts and the new teacher texts live in the table
+`pupilStart` the gate behaves as before, except that a pupil returns to the gate when the session
+ends and waits there on the old notice. Pupil-path texts and the new teacher texts live in the table
 `T` in `brana.js` (cs, en, es, sk, de); the language is the `educraft_lang` cookie, else Czech. The
 remaining teacher texts are still Czech literals.
 

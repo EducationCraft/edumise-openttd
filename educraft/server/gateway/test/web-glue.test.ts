@@ -649,7 +649,7 @@ describe('brana.js', () => {
           if (state.start === 'network') throw new Error('offline');
           return state.start;
         },
-        'POST /me/game-ticket': () => state.ticket,
+        'POST /me/game-ticket': (b) => (typeof state.ticket === 'function' ? state.ticket(b) : state.ticket),
       }, '', undefined, cookie);
       return { ...r, state };
     }
@@ -922,6 +922,106 @@ describe('brana.js', () => {
       const polls = state.polls;
       await vi.advanceTimersByTimeAsync(60_000);
       expect(state.polls).toBe(polls); // no poll while watching
+    });
+
+    it('own start with another class live: joins the own world by itself once it runs', async () => {
+      for (const start of [{ status: 200, body: { data: { session: 'starting' } } }, { status: 409, body: { error: 'invalid_state' } }]) {
+        const { els, state, tickets } = pupil();
+        state.others = [other];
+        state.start = start;
+        await vi.advanceTimersByTimeAsync(0);
+        state.own = own('starting');
+        await click(els, 'Zapnout svět své třídy');
+        expect(bar(els)).toEqual(['prubeh']);
+        state.own = own('running');
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(tickets).toEqual([{ classId: K1 }]); // no class list in between
+        expect(els.hra.src).toBe(joined);
+      }
+    });
+
+    it('a failed ticket right after the boot stops the progress bar and offers a retry that joins', async () => {
+      for (const [ticket, title] of [
+        [{ status: 503, body: { error: 'busy' } }, 'Hru teď nejde spustit.'],
+        [() => { throw new Error('offline'); }, 'Chyba spojení'],
+      ] as const) {
+        const { els, state } = pupil();
+        await vi.advanceTimersByTimeAsync(0);
+        state.own = own('running');
+        state.ticket = ticket;
+        await click(els, 'Zapnout svět na 2 hodiny');
+        expect(els.titulek.textContent).toBe(title);
+        expect(labels(els)).toEqual(['Zkusit znovu']); // the progress bar is gone
+        const polls = state.polls;
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(labels(els)).toEqual(['Zkusit znovu']);
+        expect(state.polls).toBe(polls); // waits for the pupil
+        state.ticket = ok;
+        await click(els, 'Zkusit znovu');
+        expect(els.hra.src).toBe(joined);
+      }
+    });
+
+    it('an expired login ends the poll loop with the login link; a refresh that only fails keeps it', async () => {
+      for (const status of [401, 503]) {
+        const { els, state, ctx } = pupil();
+        await vi.advanceTimersByTimeAsync(0);
+        const get = ctx.fetch;
+        let refreshes = 0;
+        ctx.fetch = (url: string, init: any) => {
+          if (!url.endsWith('/auth/refresh')) return get(url, init);
+          refreshes++;
+          return Promise.resolve({ ok: false, status, json: async () => ({}) });
+        };
+        await vi.advanceTimersByTimeAsync(51 * 60_000); // the token is within 10 min of its expiry
+        if (status === 503) {
+          expect(refreshes).toBeGreaterThan(1);
+          expect(labels(els)).toEqual(['Zapnout svět na 2 hodiny']);
+          continue;
+        }
+        expect(refreshes).toBe(1);
+        expect(els.titulek.textContent).toBe('Nejste přihlášeni');
+        expect(els.odkaz.hidden).toBe(false);
+        expect(labels(els)).toEqual([]); // a start button could only fail
+        const polls = state.polls;
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(refreshes).toBe(1);
+        expect(state.polls).toBe(polls);
+      }
+    });
+
+    it('a hidden tab does not poll; the poll resumes within 10 s of coming back', async () => {
+      for (const ownClass of [own('stopped'), undefined]) { // the start screen and the old-wallet wait
+        const { state, ctx } = pupil();
+        state.own = ownClass;
+        await vi.advanceTimersByTimeAsync(0);
+        const polls = state.polls;
+        ctx.document.hidden = true;
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(state.polls).toBe(polls);
+        ctx.document.hidden = false;
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(state.polls).toBe(polls + 1);
+      }
+    });
+
+    it('a second class-list click during the join: buttons are disabled and only the last game refreshes tickets', async () => {
+      const { els, state, ctx, tickets } = pupil();
+      state.others = [other];
+      state.own = own('running');
+      await vi.advanceTimersByTimeAsync(0);
+      const [play, watch] = els.tridy.children;
+      watch.listeners[0]();
+      expect([play.disabled, watch.disabled]).toEqual([true, true]);
+      play.listeners[0](); // the harness still fires a disabled button: the refresh loop must hold on its own
+      await vi.advanceTimersByTimeAsync(0);
+      expect(tickets).toEqual([{ classId: K2 }, { classId: K1 }]);
+      // 7.C ends while the pupil plays in 6.I
+      state.ticket = (b: any) => (b.classId === K2 ? { status: 409, body: { error: 'no_session' } } : ok);
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(tickets.slice(2)).toEqual([{ classId: K1 }]);
+      expect(ctx.document.body.classList.remove).not.toHaveBeenCalled(); // not thrown out of the running game
+      expect(els.hra.src).toBe(joined);
     });
 
     it('an old wallet without ownClass behaves as before, also after a no_session ticket', async () => {
