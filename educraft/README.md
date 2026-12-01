@@ -186,6 +186,7 @@ spending and goes to a human as `loaninit ok:false` instead of being refunded.
 | `src/table/settings/*.ini` (gui, locale, misc, old_gameopt, world) | Czech defaults: CZK, town names, language. `misc.prefer_sprite_font` defaults to `true` so a fresh client uses the classic sprite font, not the bundled OpenTTD-Sans (OpenTTD 14+ default). Affects every build. |
 | `os/emscripten/*`, `CMakeLists.txt` | CSP-safe shell, Czech in the WASM bundle. |
 | `CMakeLists.txt` (`if(EMSCRIPTEN)`) | The web client is built with native WebAssembly exceptions (`-fwasm-exceptions`) instead of upstream's JavaScript-based ones (`-s DISABLE_EXCEPTION_CATCHING=0`). With those, every call made while a destructor is pending leaves wasm through a JS `invoke_*` trampoline; the tile loop did that 65,536 times per tick on a 4096 x 4096 map (~3.5 ms of a ~7 ms simulation tick in Chromium). Client only, no effect on the simulation. Needs Chrome 95 / Firefox 100 / Safari 15.2. `openttd_test` links with the same flag. |
+| `src/video/sdl2_v.cpp` (`__EMSCRIPTEN__` only) | Palette animation (water, lights) takes at most 10 steps a second in the browser instead of one per game tick: each step makes the blitter rewrite every animated pixel and SDL convert and upload the whole canvas, ~2.2 ms per tick of main-thread time on a desktop. Drawing only. |
 
 A7 deviates from the contract on purpose: the contract gates it with `edu_wallet_mode`,
 but `CompanyCheckBankrupt` also runs on every client, where that server-only setting is

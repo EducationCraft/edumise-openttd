@@ -39,7 +39,18 @@ void VideoDriver_SDL_Base::MakeDirty(int left, int top, int width, int height)
 
 void VideoDriver_SDL_Base::CheckPaletteAnim()
 {
+#ifdef __EMSCRIPTEN__
+	/* EduCraft: a palette step repaints the whole canvas (the blitter rewrites every animated pixel,
+	 * SDL converts and uploads the full frame). In the browser that is the biggest single cost of a
+	 * frame, so take at most 10 steps a second there instead of one per game tick. */
+	static std::chrono::steady_clock::time_point next_palette_step{};
+	auto now = std::chrono::steady_clock::now();
+	if (now < next_palette_step) return;
 	if (!CopyPalette(this->local_palette)) return;
+	next_palette_step = now + std::chrono::milliseconds(100);
+#else
+	if (!CopyPalette(this->local_palette)) return;
+#endif
 	this->MakeDirty(0, 0, _screen.width, _screen.height);
 }
 
