@@ -894,6 +894,36 @@ describe('brana.js', () => {
       expect(els.hra.src).toBe(joined);
     });
 
+    it('session end while another class runs: saving notice over the class list, then the start button; watching stops the poll', async () => {
+      const { els, state, ctx } = pupil();
+      state.others = [other];
+      state.own = own('running');
+      await vi.advanceTimersByTimeAsync(0);
+      await click(els, 'Hrát – 6.I');
+      expect(els.hra.src).toBe(joined);
+      state.own = own('stopping');
+      state.ticket = { status: 409, body: { error: 'no_session' } };
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(ctx.document.body.classList.remove).toHaveBeenCalledWith('hraje');
+      expect(els.titulek.textContent).toBe('Svět se právě ukládá.');
+      expect(els.zprava.textContent).toBe('Za chvilku ho půjde zapnout znovu.');
+      expect(labels(els)).toEqual(['Dívat se – 7.C']);
+      const watch = els.tridy.children[0];
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(els.tridy.children[0]).toBe(watch); // an unchanged list is not redrawn by the poll
+      state.own = own('stopped');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(els.titulek.textContent).toBe('Doprava');
+      expect(els.zprava.textContent).toBe('Vyber hodinu.');
+      expect(labels(els)).toEqual(['Zapnout svět své třídy', 'Dívat se – 7.C']);
+      state.ticket = ok;
+      await click(els, 'Dívat se – 7.C');
+      expect(els.hra.src).toBe(joined);
+      const polls = state.polls;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(state.polls).toBe(polls); // no poll while watching
+    });
+
     it('an old wallet without ownClass behaves as before, also after a no_session ticket', async () => {
       const { els, state, tickets } = pupil();
       state.own = undefined;

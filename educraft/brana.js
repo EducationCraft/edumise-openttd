@@ -395,12 +395,24 @@
       return;
     }
     zastavPrubeh();
-    oznam('Doprava', t('pickMsg'));
-    vycisti();
-    if (stav === 'stopped' && !moje.startBlocked) tridyEl.appendChild(tlacitko(t('startBtnOwn'), spustSvet));
-    hodiny.forEach(function (h) {
-      tridyEl.appendChild(tlacitko(t(h.own ? 'playBtn' : 'watchBtn', { cls: h.className }), function () { zakVeTride(h.classId); }));
+    var uklada = stav === 'stopping';
+    var titulek = uklada ? t('savingTitle') : 'Doprava';
+    var text = t(uklada ? 'savingMsg' : 'pickMsg');
+    // kolo++ pri vstupu do tridy: dotaz nize nesmi bezet pod hrou.
+    var volby = hodiny.map(function (h) {
+      return [t(h.own ? 'playBtn' : 'watchBtn', { cls: h.className }), function () { kolo++; zakVeTride(h.classId); }];
     });
+    if (stav === 'stopped' && !moje.startBlocked) volby.unshift([t('startBtnOwn'), spustSvet]);
+    var popisky = volby.map(function (v) { return v[0]; }).join('\n');
+    var videt = Array.prototype.map.call(tridyEl.children, function (b) { return b.textContent; }).join('\n');
+    // Beze zmeny neprekreslovat (fokus), stejne jako mujSvet.
+    if (titulekEl.textContent !== titulek || zpravaEl.textContent !== text || videt !== popisky) {
+      oznam(titulek, text);
+      vycisti();
+      volby.forEach(function (v) { tridyEl.appendChild(tlacitko(v[0], v[1])); });
+    }
+    // Vlastni svet nebezi, jina trida ano: ptat se dal, jinak by se po skonceni hodiny tlacitko „Zapnout“ uz neobjevilo.
+    if (moje && BEZI.indexOf(stav) === -1) zaChvili(k);
   }
 
   function tlacitko(text, akce) {
