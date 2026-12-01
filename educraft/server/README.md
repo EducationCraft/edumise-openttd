@@ -44,7 +44,7 @@ TAG=<sha> CONTROL=1 CLIENTS=3 PHASES=1:120,2:300,4:300,6:300 ./educraft/server/i
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TAG` / `SERVER_BIN` | – | server image `edumise-doprava-server:$TAG`, or a native `openttd` from a build dir |
+| `TAG` / `SERVER_BIN` + `SERVER_SHARE` | – | server image `edumise-doprava-server:$TAG`, or a native `openttd` plus a folder with `baseset/` (OpenGFX), `game/edumise_dane` and `lang/` |
 | `BUILD_DIR` | `<repo>/build` | `openttd.{html,js,wasm,data}` of the same SHA |
 | `CLIENTS` | 2 | browser clients, one Chromium process each (~1 GB RAM per client) |
 | `PHASES` | `1:600` | `<CPU throttle>:<seconds>,…`; a throttle is CDP `Emulation.setCPUThrottlingRate`, set after the join |

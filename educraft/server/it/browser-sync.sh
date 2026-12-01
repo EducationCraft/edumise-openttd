@@ -5,8 +5,8 @@
 #   TAG=<sha> ./browser-sync.sh                                  # 2 clients, 10 min, must stay connected
 #   TAG=<sha> CONTROL=1 PHASES=1:120,2:300,4:300,6:300 ./browser-sync.sh   # CPU throttle ladder
 #
-# Server: docker image edumise-doprava-server:$TAG, or SERVER_BIN=<native openttd from a build dir
-# that has baseset/ and game/edumise_dane next to it>. Client: BUILD_DIR (default <repo>/build) from
+# Server: docker image edumise-doprava-server:$TAG, or SERVER_BIN=<native openttd> with
+# SERVER_SHARE=<dir holding baseset/ (with OpenGFX), game/edumise_dane and lang/>. Client: BUILD_DIR (default <repo>/build) from
 # the SAME git SHA. Needs `npm ci` in ../gateway and playwright with Chromium (`npm i --no-save
 # playwright && npx playwright install chromium` there, or NODE_PATH to an existing install).
 set -euo pipefail
@@ -41,6 +41,7 @@ export OPENTTD_ADMIN_SECRET
 if [ -n "${SERVER_BIN:-}" ]; then
   # What entrypoint.sh does, without the image.
   cp ../openttd.cfg "$WORK/data/openttd.cfg"
+  for d in "${SERVER_SHARE:?SERVER_SHARE}"/*; do ln -s "$(readlink -f "$d")" "$WORK/data/"; done
   printf '[network]\nserver_name = rig\nclient_name = server\n\n[server_bind_addresses]\n127.0.0.1 =\n\n[admin_authorized_keys]\n%s =\n' "$PUBLIC" > "$WORK/data/private.cfg"
   (cd "$WORK/data" && HOME=$WORK/home XDG_DATA_HOME=$WORK/home/data XDG_CONFIG_HOME=$WORK/home/config \
     exec "$SERVER_BIN" -D -c "$WORK/data/openttd.cfg") > "$SERVER_LOG" 2>&1 &
