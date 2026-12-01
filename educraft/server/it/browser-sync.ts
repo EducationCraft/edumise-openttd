@@ -18,7 +18,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import { readFile, appendFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { chromium, type Browser, type CDPSession, type Page } from 'playwright';
@@ -36,6 +36,8 @@ const PHASES = env('PHASES', '1:600').split(',').map((p) => p.split(':').map(Num
 const CONTROL = Number(env('CONTROL', '0'));
 const SAVE_EVERY = Number(env('SAVE_EVERY', '300'));
 const SAMPLE_S = 5;
+/** Seconds of CDP sampling profile of the first client before the phases; needs a --profiling-funcs client build. */
+const PROFILE_S = Number(env('PROFILE_S', '0'));
 const LOG = env('RIG_LOG', 'browser-sync.jsonl');
 const SERVER_LOG = env('SERVER_LOG', '');
 const GAME_KEY = 'c000000000001';
@@ -97,6 +99,24 @@ interface Client {
   id?: number; // server client id
   gone?: { t: number; phase: number; why: string };
   busyMs: number[]; // per phase: main-thread ms per 27 ms tick slot, one value per sample
+}
+
+/** Sampling profiler only (Profiler domain); prints self time per function, per 27 ms tick slot. */
+async function profile(cdp: CDPSession): Promise<void> {
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
+  await cdp.send('Profiler.start');
+  await sleep(PROFILE_S * 1000);
+  const { profile: p } = await cdp.send('Profiler.stop');
+  await cdp.send('Profiler.disable');
+  writeFileSync(LOG.replace(/[^/]*$/, 'client.cpuprofile'), JSON.stringify(p));
+  const self = new Map<number, number>();
+  p.samples?.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + (p.timeDeltas?.[i] ?? 0)));
+  const byName = new Map<string, number>();
+  for (const n of p.nodes) byName.set(n.callFrame.functionName || '(anonymous)', (byName.get(n.callFrame.functionName || '(anonymous)') ?? 0) + (self.get(n.id) ?? 0));
+  const perTick = (us: number) => Math.round((us / 1000 / (PROFILE_S * 1000)) * 27 * 100) / 100;
+  const top = [...byName].sort((a, b) => b[1] - a[1]).slice(0, 60);
+  console.log(`profile, self ms per tick slot (${PROFILE_S} s):\n` + top.map(([n, us]) => `${String(perTick(us)).padStart(7)}  ${n.slice(0, 150)}`).join('\n'));
 }
 
 async function main(): Promise<void> {
@@ -186,6 +206,8 @@ async function main(): Promise<void> {
   }
   await sleep(10_000); // pause_on_join lifts, catch-up settles
   for (const c of clients) await c.page.evaluate(readProbe).catch(() => undefined);
+
+  if (PROFILE_S > 0) await profile(clients[0].cdp);
 
   const rows: object[] = [];
   for (const [rate, seconds] of PHASES) {

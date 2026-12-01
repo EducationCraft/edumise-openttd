@@ -50,6 +50,7 @@ TAG=<sha> CONTROL=1 CLIENTS=3 PHASES=1:120,2:300,4:300,6:300 ./educraft/server/i
 | `PHASES` | `1:600` | `<CPU throttle>:<seconds>,…`; a throttle is CDP `Emulation.setCPUThrottlingRate`, set after the join |
 | `CONTROL` | 0 | the first N clients are never throttled (tells a slow client from a server stall) |
 | `SAVE_EVERY` | 300 | `save current` every N seconds, like the bridge; 0 = never |
+| `PROFILE_S` | 0 | seconds of CDP sampling profile of the first client (Profiler domain only); prints self time per function and writes `client.cpuprofile`. Function names need a client linked with `--profiling-funcs` |
 | `OUT` | `it/browser-sync-out` | `server.log`, `browser-sync.jsonl` (a sample every 5 s) |
 
 What the rig does instead of the gateway and the wallet (`browser-sync.ts`):
