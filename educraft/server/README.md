@@ -14,7 +14,7 @@ browser WASM ──wss──▶ <gameKey>.ottd-server.edumise.educraft.cz:443 �
 | `Dockerfile`, `entrypoint.sh`, `openttd.cfg` | native dedicated OpenTTD from this checkout + OpenGFX + the `EduMise — daně` GameScript |
 | `gateway/` | Node 20: WSS proxy (tickets, loopback source IP per pupil), admin-port client, bridge to the wallet |
 | `infra/` | CDK: VPC (public, no NAT), cluster `edumise-doprava`, EFS, ECR, one service per `games.json` entry, TLS renewal Lambda (`infra/lambda/renew-cert.ts`) |
-| `it/` | local docker-compose run against the real server |
+| `it/` | local docker-compose run against the real server; `browser-sync.sh` = real WASM clients in headless Chromium (below) |
 
 ## Build and test
 
@@ -27,6 +27,47 @@ TAG=<sha> ./educraft/server/it/run.sh          # needs docker; Linux (network_mo
 
 The server image must be built from the same SHA as the deployed WASM client: only the git
 hash of the network revision is compared, and `build.sh` passes it in via `.ottdrev`.
+
+## Browser sync rig (`it/browser-sync.sh`)
+
+Answers two questions the other tests cannot: does a real browser client stay connected to a real
+server on a fresh 4096 x 4096 map, and how much slower may the pupil's machine be before it drops
+(EducationCraft/edumise#11). Run it before every deploy that changes the server or the WASM client,
+and whenever a change touches simulation order or state (0 desyncs over >= 10 minutes).
+
+```bash
+./educraft/build-web.sh && ./educraft/server/build.sh        # client and server from the same SHA
+cd educraft/server/gateway && npm ci && npm i --no-save playwright && npx playwright install chromium
+TAG=<sha> ./educraft/server/it/browser-sync.sh               # 2 clients, 10 min; exit 1 on a drop or desync
+TAG=<sha> CONTROL=1 CLIENTS=3 PHASES=1:120,2:300,4:300,6:300 ./educraft/server/it/browser-sync.sh
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TAG` / `SERVER_BIN` | – | server image `edumise-doprava-server:$TAG`, or a native `openttd` from a build dir |
+| `BUILD_DIR` | `<repo>/build` | `openttd.{html,js,wasm,data}` of the same SHA |
+| `CLIENTS` | 2 | browser clients, one Chromium process each (~1 GB RAM per client) |
+| `PHASES` | `1:600` | `<CPU throttle>:<seconds>,…`; a throttle is CDP `Emulation.setCPUThrottlingRate`, set after the join |
+| `CONTROL` | 0 | the first N clients are never throttled (tells a slow client from a server stall) |
+| `SAVE_EVERY` | 300 | `save current` every N seconds, like the bridge; 0 = never |
+| `OUT` | `it/browser-sync-out` | `server.log`, `browser-sync.jsonl` (a sample every 5 s) |
+
+What the rig does instead of the gateway and the wallet (`browser-sync.ts`):
+
+- serves the client and proxies `ws://127.0.0.1:8377/g/c000000000001?t=x` to the game port; no tickets,
+  each socket gets its own `127.77.0.x` source address like `proxy.ts`. `pre.js` accepts that URL form.
+- joins the admin port with a throwaway X25519 key and sends what the bridge sends: `setting
+  network.pause_on_join 1`, GameScript `hello`, `adopt`, `session{run:true}` and a `ping` every 10 s
+  (without them the GameScript keeps the world paused), `save current` every 5 minutes.
+- nobody sends `edu_admit`: the clients stay spectators. A spectator runs the same simulation.
+
+Per client and phase it reports: dropped or not (browser socket closed / gone from the server's
+`status`), the largest `frame-lag` the server saw, and `tick ms` = main-thread time inside
+`requestAnimationFrame` per 27 ms tick slot (simulation + drawing). At 27 ms a client has no slack left.
+Drops under a throttle are a measurement, not a failure; only an all-`1` run must stay clean.
+
+Never drive the page with DevTools open or the CDP Debugger domain enabled: WASM then runs several
+times slower and clients drop for a reason no pupil ever hits.
 
 ## Secrets (SSM SecureString, never env)
 
