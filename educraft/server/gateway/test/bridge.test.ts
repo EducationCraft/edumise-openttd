@@ -408,11 +408,11 @@ describe('saves (§4.5 steps 8, 9, 12)', () => {
     await run(60_000);
     expect(says()).toEqual([]);
     await run(70_000);
-    expect(says()).toEqual(['say "Server se za 10 minut uloží a vypne. Učitel může hru prodloužit."']);
+    expect(says()).toEqual(['say "Server se za 10 minut uloží a vypne. Prodloužit ho může jen učitel; potom ho jde zapnout znovu."']);
     await run(8 * 60_000);
     expect(says()).toHaveLength(1);
     await run(60_000);
-    expect(says().at(-1)).toBe('say "Server se za 1 minutu uloží a vypne. Učitel může hru prodloužit."');
+    expect(says().at(-1)).toBe('say "Server se za 1 minutu uloží a vypne. Prodloužit ho může jen učitel; potom ho jde zapnout znovu."');
     await run(5 * 60_000);
     expect(says()).toHaveLength(2);
     w.stopDeadline = new Date(Date.now() + 5 * 60_000).toISOString(); // extended, late: only the 10 min one is due
