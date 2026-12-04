@@ -780,6 +780,19 @@ void VideoDriver_SDL_Base::LoopOnce()
 void VideoDriver_SDL_Base::MainLoop()
 {
 #ifdef __EMSCRIPTEN__
+	/* EduCraft: a hidden tab gets no RequestAnimationFrame, so the game and its network traffic stood
+	 * still and the server dropped the pupil after max_lag_time ("did not respond", edumise#11).
+	 * While hidden, run the loop on a timer: the browser fires it at least about once a second, and the
+	 * client then catches up with the server's frames and acknowledges them. */
+	emscripten_set_visibilitychange_callback(nullptr, false, [](int, const EmscriptenVisibilityChangeEvent *e, void *) -> EM_BOOL {
+		if (e->hidden) {
+			emscripten_set_main_loop_timing(EM_TIMING_SETTIMEOUT, 100);
+		} else {
+			emscripten_set_main_loop_timing(EM_TIMING_RAF, 1);
+		}
+		return false;
+	});
+
 	/* Run the main loop event-driven, based on RequestAnimationFrame. */
 	emscripten_set_main_loop_arg(&this->EmscriptenLoop, this, 0, 1);
 #else
