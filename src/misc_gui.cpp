@@ -17,7 +17,6 @@
 #include "command_func.h"
 #include "company_func.h"
 #include "town.h"
-#include "string_func.h"
 #include "company_base.h"
 #include "station_base.h"
 #include "waypoint_base.h"
@@ -25,6 +24,7 @@
 #include "strings_func.h"
 #include "window_func.h"
 #include "querystring_gui.h"
+#include "textbuf_gui.h"
 #include "core/geometry_func.hpp"
 #include "newgrf_debug.h"
 #include "zoom_func.h"
@@ -284,7 +284,7 @@ public:
 	{
 		switch (widget) {
 			case WID_LI_LOCATION:
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					ShowExtraViewportWindow(this->tile);
 				} else {
 					ScrollMainWindowToTile(this->tile);
@@ -355,8 +355,8 @@ static const std::initializer_list<const std::string_view> _credits = {
 	"  Niels Martin Hansen (nielsm) - Music system, general coding (since 1.9)",
 	"  Owen Rudge (orudge) - Forum host, OS/2 port (since 0.1)",
 	"  Peter Nelson (peter1138) - Spiritual descendant from NewGRF gods (since 0.4.5)",
+	"  Cyprian Klimaszewski (rito12) - General coding (since 16)",
 	"  Remko Bijker (Rubidium) - Coder and way more (since 0.4.5)",
-	"  Patric Stout (TrueBrain) - NoProgrammer (since 0.3), sys op",
 	"  Tyler Trahan (2TallTyler) - General / Time Lord (since 13)",
 	"  Richard Wheeler (zephyris) - Precision pixel production (since 15)",
 	"",
@@ -374,6 +374,7 @@ static const std::initializer_list<const std::string_view> _credits = {
 	"  Zden\u011bk Sojka (SmatZ) - Bug finder and fixer (0.6 - 1.3)",
 	"  Jos\u00e9 Soler (Terkhen) - General coding (1.0 - 1.4)",
 	"  Christoph Mallon (Tron) - Programmer, code correctness police (0.3 - 0.5)",
+	"  Patric Stout (TrueBrain) - NoProgrammer (0.3 - 15)",
 	"  Thijs Marinussen (Yexo) - AI Framework, General (0.6 - 1.3)",
 	"  Leif Linse (Zuu) - AI/Game Script (1.2 - 1.6)",
 	"",
@@ -667,7 +668,7 @@ struct TooltipsWindow : public Window
 		/* We can show tooltips while dragging tools. These are shown as long as
 		 * we are dragging the tool. Normal tooltips work with hover or rmb. */
 		switch (this->close_cond) {
-			case TooltipCloseCondition::RightClick: if (!_right_button_down) this->Close(); break;
+			case TooltipCloseCondition::RightClick: if (!IsRightButtonDown()) this->Close(); break;
 			case TooltipCloseCondition::Hover: if (!_mouse_hovering) this->Close(); break;
 			case TooltipCloseCondition::None: break;
 

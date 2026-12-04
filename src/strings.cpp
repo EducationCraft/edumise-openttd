@@ -26,7 +26,6 @@
 #include "vehicle_base.h"
 #include "engine_base.h"
 #include "language.h"
-#include "townname_func.h"
 #include "string_func.h"
 #include "company_base.h"
 #include "smallmap_gui.h"
@@ -630,7 +629,7 @@ static void FormatGenericCurrency(StringBuilder &builder, const CurrencySpec *sp
 	std::string_view separator = _settings_game.locale.digit_group_separator_currency;
 	if (separator.empty()) separator = GetCurrency().separator;
 	if (separator.empty()) separator = _langpack.langpack->digit_group_separator_currency;
-	FormatNumber(builder, number, separator);
+	FormatNumber(builder, number.base(), separator);
 	if (number_str != STR_NULL) {
 		FormatString(builder, GetStringPtr(number_str), {});
 	}
@@ -2305,6 +2304,7 @@ void BaseStringMissingGlyphSearcher::DetermineRequiredGlyphs(FontSizes fontsizes
 {
 	this->missing_fontsizes.Reset();
 	this->missing_glyphs.clear();
+	this->required_glyphs.clear();
 
 	this->Reset();
 	for (auto text = this->NextString(); text.has_value(); text = this->NextString()) {
@@ -2321,6 +2321,9 @@ void BaseStringMissingGlyphSearcher::DetermineRequiredGlyphs(FontSizes fontsizes
 			if (!IsPrintable(c) || IsTextDirectionChar(c)) continue;
 			if (c != ' ' && (IsWhitespace(c) || IsNonbreakingWhitespace(c))) continue;
 			if (IsInsideMM(c, SCC_SPRITE_START, SCC_SPRITE_END)) continue;
+
+			this->required_glyphs.insert(c);
+
 			if (fc->MapCharToGlyph(c, false) != 0) continue;
 
 			this->missing_fontsizes.Set(fs);
@@ -2385,6 +2388,15 @@ void CheckForMissingGlyphs(FontSizes fontsizes, MissingGlyphSearcher *searcher)
 	searcher->DetermineRequiredGlyphs(fontsizes);
 	bool bad_font = searcher->missing_fontsizes.Any();
 
+	if (bad_font) {
+		Debug(Facility::Fontcache, Severity::Error, "Missing {} glyph(s) in requested fonts", searcher->missing_glyphs.size());
+		if (IsVisibleSeverity(Facility::Fontcache, Severity::Notice)) {
+			for (char32_t c : searcher->missing_glyphs) {
+				Debug(Facility::Fontcache, Severity::Notice, "  U+{:04X}", static_cast<uint32_t>(c));
+			}
+		}
+	}
+
 #if defined(WITH_FREETYPE) || defined(_WIN32) || defined(WITH_COCOA)
 	if (bad_font) {
 		/* We found an unprintable character... lets try whether we can find
@@ -2392,7 +2404,11 @@ void CheckForMissingGlyphs(FontSizes fontsizes, MissingGlyphSearcher *searcher)
 		bool any_font_configured = !_fcsettings.medium.font.empty();
 		FontCacheSettings backup = _fcsettings;
 
-		bad_font = !FontProviderManager::FindFallbackFont(_langpack.langpack->isocode, searcher);
+		/* All systems expect a hyphen not an underscore in the isocode. */
+		std::string isocode = _langpack.langpack->isocode;
+		std::ranges::replace(isocode, '_', '-');
+
+		bad_font = !FontProviderManager::FindFallbackFont(isocode, searcher);
 		if (!bad_font) {
 			FontCache::LoadFontCaches(searcher->missing_fontsizes);
 		}

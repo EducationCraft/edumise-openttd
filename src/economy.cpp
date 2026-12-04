@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include <ranges>
+#include "company_base.h"
 #include "company_func.h"
 #include "command_func.h"
 #include "industry.h"
@@ -38,6 +39,8 @@
 #include "subsidy_base.h"
 #include "subsidy_func.h"
 #include "station_base.h"
+#include "station_func.h"
+#include "vehicle_gui.h"
 #include "waypoint_base.h"
 #include "economy_base.h"
 #include "core/pool_func.hpp"
@@ -67,22 +70,6 @@
 /* Initialize the cargo payment-pool */
 CargoPaymentPool _cargo_payment_pool("CargoPayment");
 INSTANTIATE_POOL_METHODS(CargoPayment)
-
-/**
- * Multiply two integer values and shift the results to right.
- *
- * This function multiplies two integer values. The result is
- * shifted by the amount of shift to right.
- *
- * @param a The first integer
- * @param b The second integer
- * @param shift The amount to shift the value to right.
- * @return The shifted result
- */
-static inline int32_t BigMulS(const int32_t a, const int32_t b, const uint8_t shift)
-{
-	return (int32_t)((int64_t)a * (int64_t)b >> shift);
-}
 
 typedef std::vector<Industry *> SmallIndustryList;
 
@@ -156,7 +143,7 @@ Money CalculateCompanyValue(const Company *c, bool including_loan)
 	if (including_loan) value -= c->current_loan;
 	value += c->money;
 
-	return std::max<Money>(value, 1);
+	return std::max(value, Money{1});
 }
 
 /**
@@ -186,10 +173,10 @@ Money CalculateHostileTakeoverValue(const Company *c)
 	}
 
 	for (int quarter = 0; quarter < 4; quarter++) {
-		value += std::max<Money>(c->old_economy[quarter].income + c->old_economy[quarter].expenses, 0) * 2;
+		value += std::max(c->old_economy[quarter].income + c->old_economy[quarter].expenses, Money{0}) * 2;
 	}
 
-	return std::max<Money>(value, 1);
+	return std::max(value, Money{1});
 }
 
 /**
@@ -232,7 +219,7 @@ int UpdateCompanyRatingAndValue(Company *c, bool update)
 		_score_part[owner][ScoreID::Vehicles] = num;
 		/* Don't allow negative min_profit to show */
 		if (min_profit > 0) {
-			_score_part[owner][ScoreID::MinProfit] = min_profit;
+			_score_part[owner][ScoreID::MinProfit] = min_profit.base();
 		}
 	}
 
@@ -252,8 +239,8 @@ int UpdateCompanyRatingAndValue(Company *c, bool update)
 		if (numec != 0) {
 			auto [min_income, max_income] = std::ranges::minmax(c->old_economy | std::views::take(numec) | std::views::transform([](const auto &ce) { return ce.income + ce.expenses; }));
 
-			if (min_income > 0) _score_part[owner][ScoreID::MinIncome] = min_income;
-			_score_part[owner][ScoreID::MaxIncome] = max_income;
+			if (min_income > 0) _score_part[owner][ScoreID::MinIncome] = min_income.base();
+			_score_part[owner][ScoreID::MaxIncome] = max_income.base();
 		}
 	}
 
@@ -264,7 +251,7 @@ int UpdateCompanyRatingAndValue(Company *c, bool update)
 			OverflowSafeInt64 total_delivered = 0;
 			for (auto &ce : c->old_economy | std::views::take(numec)) total_delivered += ce.delivered_cargo.GetSum<OverflowSafeInt64>();
 
-			_score_part[owner][ScoreID::Delivered] = total_delivered;
+			_score_part[owner][ScoreID::Delivered] = total_delivered.base();
 		}
 	}
 
@@ -276,13 +263,13 @@ int UpdateCompanyRatingAndValue(Company *c, bool update)
 	/* Generate score for company's money */
 	{
 		if (c->money > 0) {
-			_score_part[owner][ScoreID::Money] = c->money;
+			_score_part[owner][ScoreID::Money] = c->money.base();
 		}
 	}
 
 	/* Generate score for loan */
 	{
-		_score_part[owner][ScoreID::Loan] = _score_info[ScoreID::Loan].needed - c->current_loan;
+		_score_part[owner][ScoreID::Loan] = (_score_info[ScoreID::Loan].needed - c->current_loan).base();
 	}
 
 	/* Now we calculate the score for each item.. */
@@ -349,7 +336,7 @@ void ChangeOwnershipOfCompanyItems(Owner old_owner, Owner new_owner)
 	 * removing their property doesn't fail because of lack of money.
 	 * Not too drastically though, because it could overflow */
 	if (new_owner == INVALID_OWNER) {
-		Company::Get(old_owner)->money = UINT64_MAX >> 2; // jackpot ;p
+		Company::Get(old_owner)->money = INT64_MAX / 2; // jackpot ;p
 	}
 
 	for (Subsidy *s : Subsidy::Iterate()) {
@@ -376,11 +363,13 @@ void ChangeOwnershipOfCompanyItems(Owner old_owner, Owner new_owner)
 					t->ratings[new_owner] = t->ratings[old_owner];
 				}
 			}
+			t->unwanted[new_owner] = std::max(t->unwanted[old_owner], t->unwanted[new_owner]);
 		}
 
 		/* Reset the ratings for the old owner */
 		t->ratings[old_owner] = RATING_INITIAL;
 		t->have_ratings.Reset(old_owner);
+		t->unwanted[old_owner] = 0;
 
 		/* Transfer exclusive rights */
 		if (t->exclusive_counter > 0 && t->exclusivity == old_owner) {
@@ -408,7 +397,7 @@ void ChangeOwnershipOfCompanyItems(Owner old_owner, Owner new_owner)
 
 	/* In all cases clear replace engine rules.
 	 * Even if it was copied, it could interfere with new owner's rules */
-	RemoveAllEngineReplacementForCompany(Company::Get(old_owner));
+	RemoveAllEngineReplacementForCompany(old_owner);
 
 	if (new_owner == INVALID_OWNER) {
 		RemoveAllGroupsForCompany(old_owner);
@@ -740,7 +729,7 @@ bool AddInflation(bool check_year)
 void RecomputePrices()
 {
 	/* Setup maximum loan as a rounded down multiple of LOAN_INTERVAL. */
-	_economy.max_loan = ((uint64_t)_settings_game.difficulty.max_loan * _economy.inflation_prices >> 16) / LOAN_INTERVAL * LOAN_INTERVAL;
+	_economy.max_loan = ClampTo<int64_t>((_settings_game.difficulty.max_loan * _economy.inflation_prices >> 16)) / LOAN_INTERVAL * LOAN_INTERVAL;
 
 	/* Setup price bases */
 	for (Price i : EnumRange(Price::End)) {
@@ -767,7 +756,7 @@ void RecomputePrices()
 		}
 
 		/* Apply inflation */
-		price = (int64_t)price * _economy.inflation_prices;
+		price *= ClampTo<int64_t>(_economy.inflation_prices);
 
 		/* Apply newgrf modifiers, remove fractional part of inflation, and normalise on medium difficulty. */
 		int shift = _price_base_multiplier[i] - 16 - 3;
@@ -783,7 +772,7 @@ void RecomputePrices()
 		 * and based on that cause an error. When the price
 		 * is zero that fails even when things are done. */
 		if (price == 0) {
-			price = Clamp(_price_base_specs[i].start_price, -1, 1);
+			price = Clamp(_price_base_specs[i].start_price, Money{-1}, Money{1});
 			/* No base price should be zero, but be sure. */
 			assert(price != 0);
 		}
@@ -1013,10 +1002,10 @@ Money GetTransportedGoodsIncome(uint num_pieces, uint dist, uint16_t transit_per
 	 */
 	if (periods_over_max > 0) {
 		const int time_factor = std::max(2 * MIN_TIME_FACTOR * TIME_FACTOR_FRAC * TIME_FACTOR_FRAC / (periods_over_max + 2 * TIME_FACTOR_FRAC), 1); // MIN_TIME_FACTOR / (x/(2 * TIME_FACTOR_FRAC) + 1) + 1, expressed as fixed point with TIME_FACTOR_FRAC_BITS.
-		return BigMulS(dist * time_factor * num_pieces, cs->current_payment, 21 + TIME_FACTOR_FRAC_BITS);
+		return (cs->current_payment * dist * time_factor * num_pieces) >> (21 + TIME_FACTOR_FRAC_BITS);
 	} else {
 		const int time_factor = std::max(MAX_TIME_FACTOR - periods_over_periods1 - periods_over_periods2, MIN_TIME_FACTOR);
-		return BigMulS(dist * time_factor * num_pieces, cs->current_payment, 21);
+		return (cs->current_payment * dist * time_factor * num_pieces) >> 21;
 	}
 }
 
@@ -1103,23 +1092,25 @@ static Money DeliverGoods(int num_pieces, CargoType cargo_type, StationID dest, 
 	/* Update station statistics */
 	if (accepted_total > 0) {
 		st->goods[cargo_type].status.Set({GoodsEntry::State::EverAccepted, GoodsEntry::State::CurrentMonth, GoodsEntry::State::AcceptedBigtick});
-	}
+		st->goods[cargo_type].GetOrCreateHistory().accepted += accepted_total;
 
-	/* Update company statistics */
-	company->cur_economy.delivered_cargo[cargo_type] += accepted_total;
+		/* Update company statistics */
+		company->cur_economy.delivered_cargo[cargo_type] += accepted_total;
 
-	/* Increase town's counter for town effects */
-	const CargoSpec *cs = CargoSpec::Get(cargo_type);
-	st->town->received[cs->town_acceptance_effect].new_act += accepted_total;
-	if (accepted_total - accepted_ind > 0) {
-		/* Cargo not delivered to an industry must go to the town. */
-		st->town->GetOrCreateCargoAccepted(cargo_type).history[THIS_MONTH].accepted += accepted_total - accepted_ind;
+		/* Increase town's counter for town effects */
+		const CargoSpec *cs = CargoSpec::Get(cargo_type);
+		st->town->received[cs->town_acceptance_effect].new_act += accepted_total;
+		if (accepted_total - accepted_ind > 0) {
+			/* Cargo not delivered to an industry must go to the town. */
+			st->town->GetOrCreateCargoAccepted(cargo_type).history[THIS_MONTH].accepted += accepted_total - accepted_ind;
+		}
 	}
 
 	/* Determine profit */
 	Money profit = GetTransportedGoodsIncome(accepted_total, distance, periods_in_transit, cargo_type);
 
-	/* Update the cargo monitor. */
+	/* Update the cargo monitor. Only count the amount not accepted by an industry, as DeliverGoodsToIndustry will
+	 * have updated the cargo monitor for that already. */
 	AddCargoDelivery(cargo_type, company->index, accepted_total - accepted_ind, src, st);
 
 	/* Modify profit if a subsidy is in effect */
@@ -1197,7 +1188,7 @@ CargoPayment::~CargoPayment()
 	this->front->profit_this_year += (this->visual_profit + this->visual_transfer) << 8;
 
 	const Vehicle *moving_front = this->front->GetMovingFront();
-	if (this->route_profit != 0 && IsLocalCompany() && !PlayVehicleSound(this->front, VSE_LOAD_UNLOAD)) {
+	if (this->route_profit != 0 && IsLocalCompany() && !PlayVehicleSound(this->front, VehicleSoundEvent::LoadUnload)) {
 		SndPlayVehicleFx(SND_14_CASHTILL, this->front);
 	}
 

@@ -245,6 +245,7 @@ STR_GRAPH_CARGO_PAYMENT_CARGO                                   :{TINY_FONT}{BLA
 
 
 
+
 # Graph key window
 
 # Company league window
@@ -536,6 +537,7 @@ STR_CONFIG_SETTING_ERRMSG_DURATION_HELPTEXT                     :लाल व�
 
 
 
+
 ###length 4
 
 ###length 4
@@ -646,6 +648,8 @@ STR_CONFIG_SETTING_AI_BUILDS_AIRCRAFT                           :कंप्य
 
 
 STR_CONFIG_SETTING_NEWS_ACCIDENTS_DISASTERS                     :दुर्घटनायें / आपदायें : {STRING}
+
+
 
 
 
@@ -1136,6 +1140,7 @@ STR_STATION_VIEW_RESERVED                                       :{YELLOW}({CARGO
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}प्रति माह आपूर्ति और स्थानीय रेटिंग:
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}प्रति मिनट आपूर्ति और स्थानीय रेटिंग:
 
+
 STR_STATION_VIEW_VIA                                            :{YELLOW}{CARGO_SHORT} {STATION} द्वारा
 
 
@@ -1353,7 +1358,8 @@ STR_VEHICLE_DETAILS_TRAIN_ENGINE_BUILT_AND_VALUE                :{LTBLUE}{ENGINE
 
 
 
-STR_VEHICLE_DETAIL_TAB_CAPACITIES                               :{BLACK}क्षमता
+
+
 
 
 # Vehicle refit

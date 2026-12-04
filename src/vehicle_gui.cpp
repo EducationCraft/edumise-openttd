@@ -13,6 +13,7 @@
 #include "gui.h"
 #include "textbuf_gui.h"
 #include "command_func.h"
+#include "vehicle_gui.h"
 #include "vehicle_gui_base.h"
 #include "viewport_func.h"
 #include "newgrf_text.h"
@@ -337,7 +338,7 @@ static bool CargoFilter(const GUIVehicleGroup *vehgroup, const CargoType cargo_t
  */
 bool ShowCargoIconOverlay()
 {
-	return _shift_pressed && _ctrl_pressed;
+	return IsShiftPressed() && IsCtrlPressed();
 }
 
 /**
@@ -955,6 +956,10 @@ struct RefitWindow : public Window {
 
 	void OnInit() override
 	{
+		if (this->hscroll != nullptr) {
+			this->hscroll->SetStepSize(GetCharacterHeight(FontSize::Normal)); // Speed up horizontal scrollbar
+		}
+
 		/* (Re)build the refit list */
 		this->OnInvalidateData(VIWD_CONSIST_CHANGED);
 	}
@@ -1225,7 +1230,7 @@ struct RefitWindow : public Window {
 
 				/* If the selection is not correct, clear it. */
 				if (this->num_vehicles != 0) {
-					if (_ctrl_pressed) this->num_vehicles = UINT8_MAX;
+					if (IsCtrlPressed()) this->num_vehicles = UINT8_MAX;
 					break;
 				}
 				[[fallthrough]];
@@ -1248,7 +1253,7 @@ struct RefitWindow : public Window {
 				this->click_x = GetClickPosition(pt.x - nwi->pos_x);
 				this->SetSelectedVehicles(pt.x - nwi->pos_x);
 				this->SetWidgetDirty(WID_VR_VEHICLE_PANEL_DISPLAY);
-				if (!_ctrl_pressed) {
+				if (!IsCtrlPressed()) {
 					SetObjectToPlaceWnd(SPR_CURSOR_MOUSE, PAL_NONE, HT_DRAG, this);
 				} else {
 					/* The vehicle selection has changed. */
@@ -2153,7 +2158,7 @@ public:
 					case GB_NONE: {
 						const Vehicle *v = vehgroup.GetSingleVehicle();
 						if (!VehicleClicked(v)) {
-							if (_ctrl_pressed) {
+							if (IsCtrlPressed()) {
 								ShowCompanyGroupForVehicle(v);
 							} else {
 								ShowVehicleViewWindow(v);
@@ -2166,7 +2171,7 @@ public:
 						assert(vehgroup.NumVehicles() > 0);
 						if (!VehicleClicked(vehgroup)) {
 							const Vehicle *v = vehgroup.vehicles_begin[0];
-							if (_ctrl_pressed) {
+							if (IsCtrlPressed()) {
 								ShowOrdersWindow(v);
 							} else {
 								if (vehgroup.NumVehicles() == 1) {
@@ -2321,10 +2326,10 @@ void ShowVehicleListWindow(CompanyID company, VehicleType vehicle_type)
 {
 	/* If _settings_client.gui.advanced_vehicle_list > 1, display the Advanced list
 	 * if _settings_client.gui.advanced_vehicle_list == 1, display Advanced list only for local company
-	 * if _ctrl_pressed, do the opposite action (Advanced list x Normal list)
+	 * if IsCtrlPressed(), do the opposite action (Advanced list x Normal list)
 	 */
 
-	if ((_settings_client.gui.advanced_vehicle_list > (uint)(company != _local_company)) != _ctrl_pressed) {
+	if ((_settings_client.gui.advanced_vehicle_list > (uint)(company != _local_company)) != IsCtrlPressed()) {
 		ShowCompanyGroup(company, vehicle_type);
 	} else {
 		ShowVehicleListWindowLocal(company, VehicleListType::Company, vehicle_type, company.base());
@@ -2351,8 +2356,7 @@ void ShowVehicleListWindow(CompanyID company, VehicleType vehicle_type, TileInde
 
 static_assert(WID_VD_DETAILS_CARGO_CARRIED    == WID_VD_DETAILS_CARGO_CARRIED + TDW_TAB_CARGO   );
 static_assert(WID_VD_DETAILS_TRAIN_VEHICLES   == WID_VD_DETAILS_CARGO_CARRIED + TDW_TAB_INFO    );
-static_assert(WID_VD_DETAILS_CAPACITY_OF_EACH == WID_VD_DETAILS_CARGO_CARRIED + TDW_TAB_CAPACITY);
-static_assert(WID_VD_DETAILS_TOTAL_CARGO      == WID_VD_DETAILS_CARGO_CARRIED + TDW_TAB_TOTALS  );
+static_assert(WID_VD_DETAILS_TOTALS           == WID_VD_DETAILS_CARGO_CARRIED + TDW_TAB_TOTALS  );
 
 /** Vehicle details widgets (other than train). */
 static constexpr std::initializer_list<NWidgetPart> _nested_nontrain_vehicle_details_widgets = {
@@ -2405,10 +2409,8 @@ static constexpr std::initializer_list<NWidgetPart> _nested_train_vehicle_detail
 				SetStringTip(STR_VEHICLE_DETAIL_TAB_CARGO, STR_VEHICLE_DETAILS_TRAIN_CARGO_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 		NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_VD_DETAILS_TRAIN_VEHICLES), SetMinimalSize(99, 12),
 				SetStringTip(STR_VEHICLE_DETAIL_TAB_INFORMATION, STR_VEHICLE_DETAILS_TRAIN_INFORMATION_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
-		NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_VD_DETAILS_CAPACITY_OF_EACH), SetMinimalSize(99, 12),
-				SetStringTip(STR_VEHICLE_DETAIL_TAB_CAPACITIES, STR_VEHICLE_DETAILS_TRAIN_CAPACITIES_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
-		NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_VD_DETAILS_TOTAL_CARGO), SetMinimalSize(99, 12),
-				SetStringTip(STR_VEHICLE_DETAIL_TAB_TOTAL_CARGO, STR_VEHICLE_DETAILS_TRAIN_TOTAL_CARGO_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
+		NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_VD_DETAILS_TOTALS), SetMinimalSize(99, 12),
+				SetStringTip(STR_VEHICLE_DETAIL_TAB_TOTALS, STR_VEHICLE_DETAILS_TRAIN_TOTALS_TOOLTIP), SetFill(1, 0), SetResize(1, 0),
 		NWidget(WWT_RESIZEBOX, Colours::Grey),
 	EndContainer(),
 };
@@ -2589,17 +2591,12 @@ struct VehicleDetailsWindow : Window {
 
 	/**
 	 * Draw the details for the given vehicle at the position of the Details windows
-	 *
-	 * @param v     current vehicle
-	 * @param r     the Rect to draw within
-	 * @param vscroll_pos Position of scrollbar (train only)
-	 * @param vscroll_cap Number of lines currently displayed (train only)
-	 * @param det_tab Selected details tab (train only)
+	 * @param v current vehicle.
+	 * @param r the Rect to draw within.
 	 */
-	static void DrawVehicleDetails(const Vehicle *v, const Rect &r, int vscroll_pos, uint vscroll_cap, TrainDetailsWindowTabs det_tab)
+	static void DrawVehicleDetails(const Vehicle *v, const Rect &r)
 	{
 		switch (v->type) {
-			case VehicleType::Train: DrawTrainDetails(Train::From(v), r, vscroll_pos, vscroll_cap, det_tab); break;
 			case VehicleType::Road: DrawRoadVehDetails(v, r); break;
 			case VehicleType::Ship: DrawShipDetails(v, r); break;
 			case VehicleType::Aircraft: DrawAircraftDetails(Aircraft::From(v), r); break;
@@ -2676,7 +2673,7 @@ struct VehicleDetailsWindow : Window {
 
 			case WID_VD_MATRIX: {
 				/* For trains only. */
-				DrawVehicleDetails(v, r.Shrink(WidgetDimensions::scaled.matrix, RectPadding::zero).WithHeight(this->resize.step_height), this->vscroll->GetPosition(), this->vscroll->GetCapacity(), this->tab);
+				DrawTrainDetails(Train::From(v), r.WithHeight(this->resize.step_height), this->vscroll->GetPosition(), this->vscroll->GetCapacity(), this->tab);
 				break;
 			}
 
@@ -2694,7 +2691,7 @@ struct VehicleDetailsWindow : Window {
 					DrawVehicleImage(v, sr.WithHeight(ScaleGUITrad(GetVehicleHeight(v->type)), false), VehicleID::Invalid(), EngineImageType::InDetails, 0);
 				}
 
-				DrawVehicleDetails(v, tr.Indent(sprite_width, rtl), 0, 0, this->tab);
+				DrawVehicleDetails(v, tr.Indent(sprite_width, rtl));
 				break;
 			}
 
@@ -2753,9 +2750,9 @@ struct VehicleDetailsWindow : Window {
 				const Vehicle *v = Vehicle::Get(this->window_number);
 				int mod;
 				if (!v->ServiceIntervalIsPercent() && TimerGameEconomy::UsingWallclockUnits()) {
-					mod = _ctrl_pressed ? 1 : 5;
+					mod = IsCtrlPressed() ? 1 : 5;
 				} else {
-					mod = _ctrl_pressed ? 5 : 10;
+					mod = IsCtrlPressed() ? 5 : 10;
 				}
 
 				mod = (widget == WID_VD_DECREASE_SERVICING_INTERVAL) ? -mod : mod;
@@ -2776,13 +2773,11 @@ struct VehicleDetailsWindow : Window {
 
 			case WID_VD_DETAILS_CARGO_CARRIED:
 			case WID_VD_DETAILS_TRAIN_VEHICLES:
-			case WID_VD_DETAILS_CAPACITY_OF_EACH:
-			case WID_VD_DETAILS_TOTAL_CARGO:
+			case WID_VD_DETAILS_TOTALS:
 				this->SetWidgetsLoweredState(false,
 					WID_VD_DETAILS_CARGO_CARRIED,
 					WID_VD_DETAILS_TRAIN_VEHICLES,
-					WID_VD_DETAILS_CAPACITY_OF_EACH,
-					WID_VD_DETAILS_TOTAL_CARGO);
+					WID_VD_DETAILS_TOTALS);
 
 				this->tab = (TrainDetailsWindowTabs)(widget - WID_VD_DETAILS_CARGO_CARRIED);
 				this->SetDirty();
@@ -3305,7 +3300,7 @@ public:
 				TileIndex tile = v->current_order.GetLocation(v);
 				if (tile == INVALID_TILE) break;
 
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					ShowExtraViewportWindow(tile);
 				} else {
 					ScrollMainWindowToTile(tile);
@@ -3314,7 +3309,7 @@ public:
 			}
 
 			case WID_VV_LOCATION: // center main view
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					ShowExtraViewportWindow(TileVirtXY(v->x_pos, v->y_pos));
 				} else {
 					const Window *mainwindow = GetMainWindow();
@@ -3330,20 +3325,20 @@ public:
 				break;
 
 			case WID_VV_GOTO_DEPOT: // goto hangar
-				Command<Commands::SendVehicleToDepot>::Post(GetCmdSendToDepotMsg(v), v->index, _ctrl_pressed ? DepotCommandFlag::Service : DepotCommandFlags{}, {});
+				Command<Commands::SendVehicleToDepot>::Post(GetCmdSendToDepotMsg(v), v->index, IsCtrlPressed() ? DepotCommandFlag::Service : DepotCommandFlags{}, {});
 				break;
 			case WID_VV_REFIT: // refit
 				ShowVehicleRefitWindow(v, INVALID_VEH_ORDER_ID, this);
 				break;
 			case WID_VV_SHOW_ORDERS: // show orders
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					ShowTimetableWindow(v);
 				} else {
 					ShowOrdersWindow(v);
 				}
 				break;
 			case WID_VV_SHOW_DETAILS: // show details
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					ShowCompanyGroupForVehicle(v);
 				} else {
 					ShowVehicleDetailsWindow(v);
@@ -3355,8 +3350,8 @@ public:
 				 * For starting the vehicle the player has to open the depot GUI, which is
 				 * most likely already open, but is also visible in the vehicle viewport. */
 				Command<Commands::CloneVehicle>::Post(_vehicle_msg_translation_table[VCT_CMD_CLONE_VEH][v->type],
-										_ctrl_pressed ? nullptr : CcCloneVehicle,
-										v->tile, v->index, _ctrl_pressed);
+										IsCtrlPressed() ? nullptr : CcCloneVehicle,
+										v->tile, v->index, IsCtrlPressed());
 				break;
 			case WID_VV_TURN_AROUND: // turn around
 				assert(v->IsGroundVehicle());

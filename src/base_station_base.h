@@ -11,7 +11,6 @@
 #define BASE_STATION_BASE_H
 
 #include "core/pool_type.hpp"
-#include "command_type.h"
 #include "viewport_type.h"
 #include "station_map.h"
 #include "timer/timer_game_calendar.h"
@@ -234,7 +233,7 @@ struct SpecializedStation : public BaseStation {
 	 */
 	static inline T *Get(auto index)
 	{
-		return (T *)BaseStation::Get(index);
+		return T::From(BaseStation::Get(index));
 	}
 
 	/**
@@ -288,7 +287,7 @@ struct SpecializedStation : public BaseStation {
 	static inline T *From(BaseStation *st)
 	{
 		assert(IsExpected(st));
-		return (T *)st;
+		return static_cast<T *>(st);
 	}
 
 	/**
@@ -299,7 +298,7 @@ struct SpecializedStation : public BaseStation {
 	static inline const T *From(const BaseStation *st)
 	{
 		assert(IsExpected(st));
-		return (const T *)st;
+		return static_cast<const T *>(st);
 	}
 
 	/**

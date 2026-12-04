@@ -9,17 +9,12 @@
 
 #include "stdafx.h"
 #include "core/geometry_func.hpp"
-#include "landscape.h"
-#include "newgrf_text.h"
 #include "error.h"
 #include "viewport_func.h"
 #include "gfx_func.h"
-#include "string_func.h"
 #include "company_base.h"
-#include "company_func.h"
 #include "company_manager_face.h"
 #include "strings_func.h"
-#include "zoom_func.h"
 #include "window_func.h"
 #include "console_func.h"
 #include "window_gui.h"
@@ -234,7 +229,7 @@ public:
 	void OnMouseLoop() override
 	{
 		/* Disallow closing the window too easily, if timeout is disabled */
-		if (_right_button_down && !this->is_critical) this->Close();
+		if (IsRightButtonDown() && !this->is_critical) this->Close();
 	}
 
 	void Close([[maybe_unused]] int data = 0) override

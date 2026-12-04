@@ -10,14 +10,13 @@
 #include "stdafx.h"
 #include "debug.h"
 #include "ini_type.h"
-#include "string_func.h"
 #include "fileio_func.h"
 #include <fstream>
 #ifdef __EMSCRIPTEN__
 #	include <emscripten.h>
 #endif
 
-#if (defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 199309L) || (defined(_XOPEN_SOURCE) && _XOPEN_SOURCE >= 500)
+#if (defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 199309L) || (defined(_XOPEN_SOURCE) && _XOPEN_SOURCE >= 500) || defined(__HAIKU__) || defined(__ANDROID__)
 # include <unistd.h>
 # include <fcntl.h>
 #endif

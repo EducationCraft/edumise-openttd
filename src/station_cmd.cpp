@@ -10,7 +10,10 @@
 #include "stdafx.h"
 #include "core/flatset_type.hpp"
 #include "aircraft.h"
+#include "bridge.h"
 #include "bridge_map.h"
+#include "misc/history_func.hpp"
+#include "tilearea_spiral.h"
 #include "vehiclelist_func.h"
 #include "viewport_func.h"
 #include "viewport_kdtree.h"
@@ -57,7 +60,6 @@
 #include "company_gui.h"
 #include "linkgraph/linkgraph_base.h"
 #include "linkgraph/refresh.h"
-#include "tunnelbridge_map.h"
 #include "station_cmd.h"
 #include "waypoint_cmd.h"
 #include "landscape_cmd.h"
@@ -70,9 +72,10 @@
 #include "cheat_type.h"
 #include "road_func.h"
 #include "station_layout_type.h"
+#include "tilearea_airport.h"
+#include "tilearea_airportlayout.h"
 
 #include "widgets/station_widget.h"
-#include "widgets/misc_widget.h"
 
 #include "table/strings.h"
 #include "table/station_land.h"
@@ -613,8 +616,7 @@ static std::pair<CargoArray, CargoTypes> GetAcceptanceAroundStation(const Statio
 	CargoArray acceptance{};
 	CargoTypes always_accepted{};
 
-	BitmapTileIterator it(st->catchment_tiles);
-	for (TileIndex tile = it; tile != INVALID_TILE; tile = ++it) {
+	for (TileIndex tile : st->catchment_tiles) {
 		AddAcceptedCargo(tile, acceptance, always_accepted);
 	}
 
@@ -863,14 +865,20 @@ static CommandCost CheckFlatLandAirport(AirportTileTableIterator tile_iter, DoCo
 	CommandCost cost(ExpensesType::Construction);
 	int allowed_z = -1;
 
-	for (; tile_iter != INVALID_TILE; ++tile_iter) {
-		CommandCost ret = CheckBuildableTile(tile_iter, {}, allowed_z, true);
-		if (ret.Failed()) return ret;
-		cost.AddCost(ret.GetCost());
+	for (; *tile_iter != INVALID_TILE; ++tile_iter) {
+		if (tile_iter.GetAirportGfx() == AIRPORTGFX_CLEARTILE_SPECIALCHECK) {
+			if (!IsTileType(*tile_iter, TileType::Clear) || !IsTileFlat(*tile_iter)) {
+				return CommandCost(STR_ERROR_SITE_UNSUITABLE);
+			}
+		} else {
+			CommandCost ret = CheckBuildableTile(*tile_iter, {}, allowed_z, true);
+			if (ret.Failed()) return ret;
+			cost.AddCost(ret.GetCost());
 
-		ret = Command<Commands::LandscapeClear>::Do(flags, tile_iter);
-		if (ret.Failed()) return ret;
-		cost.AddCost(ret.GetCost());
+			ret = Command<Commands::LandscapeClear>::Do(flags, *tile_iter);
+			if (ret.Failed()) return ret;
+			cost.AddCost(ret.GetCost());
+		}
 	}
 
 	return cost;
@@ -2538,11 +2546,11 @@ uint8_t GetAirportNoiseLevelForDistance(const AirportSpec *as, uint distance)
  * @param as airport's description
  * @param rotation airport's rotation
  * @param tile origin tile (top corner of the airport)
- * @param it An iterator over all airport tiles (consumed)
+ * @param iter An iterator over all airport tiles (consumed)
  * @param[out] mindist Minimum distance to town
  * @return nearest town to airport
  */
-Town *AirportGetNearestTown(const AirportSpec *as, Direction rotation, TileIndex tile, TileIterator &&it, uint &mindist)
+Town *AirportGetNearestTown(const AirportSpec *as, Direction rotation, TileIndex tile, TileIteratorWrapper<AirportTileIterator, AirportTileTableIterator> &&iter, uint &mindist)
 {
 	assert(Town::GetNumItems() > 0);
 
@@ -2559,7 +2567,8 @@ Town *AirportGetNearestTown(const AirportSpec *as, Direction rotation, TileIndex
 
 	mindist = UINT_MAX - 1; // prevent overflow
 
-	for (TileIndex cur_tile = *it; cur_tile != INVALID_TILE; cur_tile = ++it) {
+	for (; *iter != INVALID_TILE; ++iter) {
+		TileIndex cur_tile = *iter;
 		assert(IsInsideBS(TileX(cur_tile), perimeter_min_x, width));
 		assert(IsInsideBS(TileY(cur_tile), perimeter_min_y, height));
 		if (TileX(cur_tile) == perimeter_min_x || TileX(cur_tile) == perimeter_max_x || TileY(cur_tile) == perimeter_min_y || TileY(cur_tile) == perimeter_max_y) {
@@ -2642,13 +2651,12 @@ CommandCost CmdBuildAirport(DoCommandFlags flags, TileIndex tile, uint8_t airpor
 	ret = CheckStationSpread({}, airport_area);
 	if (ret.Failed()) return ret;
 
-	AirportTileTableIterator tile_iter(as->layouts[layout].tiles, tile);
-	CommandCost cost = CheckFlatLandAirport(tile_iter, flags);
+	CommandCost cost = CheckFlatLandAirport(AirportTileTableIterator{as->layouts[layout].tiles, tile, true}, flags);
 	if (cost.Failed()) return cost;
 
 	/* The noise level is the noise from the airport and reduce it to account for the distance to the town center. */
 	uint dist;
-	Town *nearest = AirportGetNearestTown(as, rotation, tile, std::move(tile_iter), dist);
+	Town *nearest = AirportGetNearestTown(as, rotation, tile, AirportTileTableIterator{as->layouts[layout].tiles, tile, false}, dist);
 	uint newnoise_level = GetAirportNoiseLevelForDistance(as, dist);
 
 	/* Check if local auth would allow a new airport */
@@ -2691,7 +2699,7 @@ CommandCost CmdBuildAirport(DoCommandFlags flags, TileIndex tile, uint8_t airpor
 		return CommandCost(STR_ERROR_TOO_CLOSE_TO_ANOTHER_AIRPORT);
 	}
 
-	for (AirportTileTableIterator iter(as->layouts[layout].tiles, tile); iter != INVALID_TILE; ++iter) {
+	for (AirportTileTableIterator iter{as->layouts[layout].tiles, tile, false}; *iter != INVALID_TILE; ++iter) {
 		cost.AddCost(_price[Price::BuildStationAirport]);
 	}
 
@@ -2707,18 +2715,19 @@ CommandCost CmdBuildAirport(DoCommandFlags flags, TileIndex tile, uint8_t airpor
 
 		st->spread.Add(airport_area);
 
-		for (AirportTileTableIterator iter(as->layouts[layout].tiles, tile); iter != INVALID_TILE; ++iter) {
-			Tile t(iter);
-			MakeAirport(t, st->owner, st->index, iter.GetStationGfx(), WaterClass::Invalid);
-			SetStationTileRandomBits(t, GB(Random(), 0, 4));
-			st->airport.Add(iter);
+		for (AirportTileTableIterator iter{as->layouts[layout].tiles, tile, false}; *iter != INVALID_TILE; ++iter) {
+			StationGfx gfx = static_cast<StationGfx>(iter.GetAirportGfx());
 
-			if (AirportTileSpec::Get(GetTranslatedAirportTileID(iter.GetStationGfx()))->animation.status != AnimationStatus::NoAnimation) AddAnimatedTile(t);
+			MakeAirport(*iter, st->owner, st->index, gfx, WaterClass::Invalid);
+			SetStationTileRandomBits(*iter, GB(Random(), 0, 4));
+			st->airport.Add(*iter);
+
+			if (AirportTileSpec::Get(GetTranslatedAirportTileID(gfx))->animation.status != AnimationStatus::NoAnimation) AddAnimatedTile(*iter);
 		}
 
 		/* Only call the animation trigger after all tiles have been built */
-		for (AirportTileTableIterator iter(as->layouts[layout].tiles, tile); iter != INVALID_TILE; ++iter) {
-			TriggerAirportTileAnimation(st, iter, AirportAnimationTrigger::Built);
+		for (AirportTileTableIterator iter{as->layouts[layout].tiles, tile, false}; *iter != INVALID_TILE; ++iter) {
+			TriggerAirportTileAnimation(st, *iter, AirportAnimationTrigger::Built);
 		}
 
 		UpdateAirplanesOnNewStation(st);
@@ -3128,28 +3137,28 @@ bool SplitGroundSpriteForOverlay(const TileInfo *ti, SpriteID *ground, RailTrack
 		case SPR_MONO_TRACK_X:
 		case SPR_MGLV_TRACK_X:
 			snow_desert = false;
-			*overlay_offset = RTO_X;
+			*overlay_offset = RailTrackOffset::X;
 			break;
 
 		case SPR_RAIL_TRACK_Y:
 		case SPR_MONO_TRACK_Y:
 		case SPR_MGLV_TRACK_Y:
 			snow_desert = false;
-			*overlay_offset = RTO_Y;
+			*overlay_offset = RailTrackOffset::Y;
 			break;
 
 		case SPR_RAIL_TRACK_X_SNOW:
 		case SPR_MONO_TRACK_X_SNOW:
 		case SPR_MGLV_TRACK_X_SNOW:
 			snow_desert = true;
-			*overlay_offset = RTO_X;
+			*overlay_offset = RailTrackOffset::X;
 			break;
 
 		case SPR_RAIL_TRACK_Y_SNOW:
 		case SPR_MONO_TRACK_Y_SNOW:
 		case SPR_MGLV_TRACK_Y_SNOW:
 			snow_desert = true;
-			*overlay_offset = RTO_Y;
+			*overlay_offset = RailTrackOffset::Y;
 			break;
 
 		default:
@@ -3888,8 +3897,7 @@ void TriggerWatchedCargoCallbacks(Station *st)
 	if (cargoes.None()) return;
 
 	/* Loop over all houses in the catchment. */
-	BitmapTileIterator it(st->catchment_tiles);
-	for (TileIndex tile = it; tile != INVALID_TILE; tile = ++it) {
+	for (TileIndex tile : st->catchment_tiles) {
 		if (IsTileType(tile, TileType::House)) {
 			TriggerHouseAnimation_WatchedCargoAccepted(tile, cargoes);
 		}
@@ -3984,6 +3992,7 @@ static void UpdateStationRating(Station *st)
 		if (ge->time_since_pickup == 255 && _settings_game.order.selectgoods) {
 			ge->status.Reset(GoodsEntry::State::Rating);
 			ge->last_speed = 0;
+			ge->GetOrCreateHistory().lost += ge->TotalCount();
 			TruncateCargo(cs, ge);
 			waiting_changed = true;
 			continue;
@@ -4059,6 +4068,7 @@ static void UpdateStationRating(Station *st)
 
 		{
 			int or_ = ge->rating; // old rating
+			uint old_waiting = waiting;
 
 			/* only modify rating in steps of -2, -1, 0, 1 or 2 */
 			ge->rating = rating = ClampTo<uint8_t>(or_ + Clamp(rating - or_, -2, 2));
@@ -4099,12 +4109,13 @@ static void UpdateStationRating(Station *st)
 
 			/* We can't truncate cargo that's already reserved for loading.
 			 * Thus StoredCount() here. */
-			if (waiting_changed && waiting < ge->AvailableCount()) {
+			if (waiting_changed && waiting < old_waiting) {
 				/* Feed back the exact own waiting cargo at this station for the
 				 * next rating calculation. */
 				ge->max_waiting_cargo = 0;
 
-				TruncateCargo(cs, ge, ge->AvailableCount() - waiting);
+				ge->GetOrCreateHistory().lost += old_waiting - waiting;
+				TruncateCargo(cs, ge, old_waiting - waiting);
 			} else {
 				/* If the average number per next hop is low, be more forgiving. */
 				ge->max_waiting_cargo = waiting_avg;
@@ -4340,6 +4351,16 @@ void OnTick_Station()
 			DeleteStaleLinks(Station::From(st));
 		};
 
+		if (Station::IsExpected(st) && (TimerGameTick::counter + st->index) % Ticks::DAY_TICKS == 0) {
+			for (GoodsEntry &ge : Station::From(st)->goods) {
+				ge.accumulated_rating += ge.rating;
+
+				if (ge.HasData()) {
+					ge.GetOrCreateHistory().accumulated_waiting += ge.GetData().cargo.TotalCount();
+				}
+			}
+		}
+
 		/* Spread out big-tick over STATION_ACCEPTANCE_TICKS ticks. */
 		if ((TimerGameTick::counter + st->index) % Ticks::STATION_ACCEPTANCE_TICKS == 0) {
 			/* Stop processing this station if it was deleted */
@@ -4355,13 +4376,53 @@ void OnTick_Station()
 	}
 }
 
+/**
+ * Sum history for station cargo history.
+ * @param history History to be summed.
+ * @return The summed data.
+ */
+template <>
+GoodsEntry::CargoHistory SumHistory(std::span<const GoodsEntry::CargoHistory> history)
+{
+	uint32_t accepted = std::accumulate(std::begin(history), std::end(history), 0, [](uint32_t r, const auto &h) { return r + RxDecompress(h.rx_accepted); });
+	uint32_t waiting = std::accumulate(std::begin(history), std::end(history), 0, [](uint32_t r, const auto &h) { return r + RxDecompress(h.rx_waiting); });
+	uint32_t supply = std::accumulate(std::begin(history), std::end(history), 0, [](uint32_t r, const auto &h) { return r + RxDecompress(h.rx_supply); });
+	uint32_t lost = std::accumulate(std::begin(history), std::end(history), 0, [](uint32_t r, const auto &h) { return r + RxDecompress(h.rx_lost); });
+	uint16_t rating = std::accumulate(std::begin(history), std::end(history), 0, [](uint16_t r, const auto &h) { return r + h.rating; });
+	auto count = std::size(history);
+	return {
+		.rx_accepted = RxCompress(ClampTo<uint32_t>(accepted / count)),
+		.rx_waiting = RxCompress(ClampTo<uint32_t>(waiting / count)),
+		.rx_supply = RxCompress(ClampTo<uint32_t>(supply / count)),
+		.rx_lost = RxCompress(ClampTo<uint32_t>(lost / count)),
+		.rating = ClampTo<uint8_t>(rating / count),
+	};
+}
+
 /** Economy monthly loop for stations. */
 static const IntervalTimer<TimerGameEconomy> _economy_stations_monthly({TimerGameEconomy::Trigger::Month, TimerGameEconomy::Priority::Station}, [](auto)
 {
 	for (Station *st : Station::Iterate()) {
+		UpdateValidHistory(st->valid_cargo_history, HISTORY_YEAR, TimerGameEconomy::month);
+
 		for (GoodsEntry &ge : st->goods) {
 			ge.status.Set(GoodsEntry::State::LastMonth, ge.status.Test(GoodsEntry::State::CurrentMonth));
 			ge.status.Reset(GoodsEntry::State::CurrentMonth);
+
+			if (ge.HasRating() || ge.HasHistory()) {
+				auto &stats = ge.GetOrCreateHistory();
+				stats.history[THIS_MONTH].rx_waiting = RxCompress(GetAndResetAccumulatedAverage<uint32_t>(stats.accumulated_waiting));
+				stats.history[THIS_MONTH].rx_supply = RxCompress(stats.supply);
+				stats.history[THIS_MONTH].rx_lost = RxCompress(stats.lost);
+				stats.history[THIS_MONTH].rx_accepted = RxCompress(stats.accepted);
+				stats.history[THIS_MONTH].rating = ToPercent8(GetAndResetAccumulatedAverage<uint8_t>(ge.accumulated_rating));
+
+				RotateHistory(stats.history, st->valid_cargo_history, HISTORY_YEAR, TimerGameEconomy::month);
+
+				stats.supply = 0;
+				stats.lost = 0;
+				stats.accepted = 0;
+			}
 		}
 	}
 });
@@ -4400,6 +4461,9 @@ static uint UpdateStationWaiting(Station *st, CargoType cargo, uint amount, Sour
 	amount >>= 8;
 	/* No new "real" cargo item yet. */
 	if (amount == 0) return 0;
+
+	/* Track amount supplied to the station. */
+	ge.GetOrCreateHistory().supply += amount;
 
 	StationID next = ge.GetVia(st->index);
 	ge.GetOrCreateData().cargo.Append(CargoPacket::Create(st->index, amount, source), next);
@@ -4515,6 +4579,7 @@ std::tuple<CommandCost, StationID> CmdMoveStationName(DoCommandFlags flags, Stat
 		st->MoveSign(tile);
 
 		st->UpdateVirtCoord();
+		st->RecomputeCatchment();
 	}
 	return { CommandCost(), station_id };
 }

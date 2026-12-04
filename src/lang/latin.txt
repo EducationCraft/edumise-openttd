@@ -751,6 +751,7 @@ STR_GRAPH_CARGO_PAYMENT_CARGO                                   :{TINY_FONT}{BLA
 
 
 
+
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}Monstrare censiones effectus descriptas
 
 # Graph key window
@@ -1542,6 +1543,7 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :(modo TerraGene
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :Numerus industriarum: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :Eligere quot industriae oportet esse constructae ac oportet sustineri intra ludum
 
+
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :Spatium maximum a finibus tabulae ad ergasteria petrolearia struenda: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :Ergasteria petrolearia modo struuntur apud fines tabulae, i.e. in littore si mappa est insula
 
@@ -1807,8 +1809,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :Ostendere ephem
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :De apertione industriae: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :Ostendere ephemeridem cum industria nova condiatur
 
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :De industriis claudendis: {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :Ostendere ephemeridem cum industria mox claudatur
+
+
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :De mutationibus oeconomicis: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :Ostendere ephemeridem cum magna eventa oeconomica fiant
@@ -2774,11 +2776,7 @@ STR_FUND_INDUSTRY_FUND_NEW_INDUSTRY                             :{BLACK}Condere
 # Industry cargoes window
 STR_INDUSTRY_CARGOES_INDUSTRY_CAPTION                           :{WHITE}Catena industrialis {STRING.gen}
 STR_INDUSTRY_CARGOES_CARGO_CAPTION                              :{WHITE}Catena industrialis {STRING.gen}
-STR_INDUSTRY_CARGOES_PRODUCERS                                  :{WHITE}Industriae producentes
-STR_INDUSTRY_CARGOES_CUSTOMERS                                  :{WHITE}Industriae accipientes
 STR_INDUSTRY_CARGOES_HOUSES                                     :{WHITE}Aedificia Oppidorum
-STR_INDUSTRY_CARGOES_INDUSTRY_TOOLTIP                           :{BLACK}Preme in industriam ut monstrentur praebitores emptoresque eius
-STR_INDUSTRY_CARGOES_CARGO_TOOLTIP                              :{BLACK}{STRING}{}Preme in onus ut monstrentur praebitores emptoresque eius
 STR_INDUSTRY_DISPLAY_CHAIN                                      :{BLACK}Ostendere catenam
 STR_INDUSTRY_DISPLAY_CHAIN_TOOLTIP                              :{BLACK}Ostendere onera, praebitores, ac emptores huius industriae
 STR_INDUSTRY_CARGOES_NOTIFY_SMALLMAP                            :{BLACK}Connectere ad tabulam parvam
@@ -3373,6 +3371,7 @@ STR_STATION_VIEW_RATINGS_BUTTON                                 :{BLACK}Censione
 STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}Monstrare censiones stationum
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
 
+
 STR_STATION_VIEW_GROUP                                          :{BLACK}Ordo
 STR_STATION_VIEW_WAITING_STATION                                :Statione: Manentia
 STR_STATION_VIEW_WAITING_AMOUNT                                 :Copia: Manentia
@@ -3942,9 +3941,7 @@ STR_VEHICLE_INFO_WEIGHT_POWER_MAX_SPEED_MAX_TE                  :{BLACK}Pondus: 
 STR_VEHICLE_INFO_PROFIT_THIS_YEAR_LAST_YEAR                     :{BLACK}Lucrum huius anni: {LTBLUE}{CURRENCY_LONG} (anni prioris: {CURRENCY_LONG})
 
 STR_VEHICLE_INFO_BUILT_VALUE                                    :{LTBLUE}{ENGINE} {BLACK}Factum: {LTBLUE}{NUM}{BLACK} Aestimatio: {LTBLUE}{CURRENCY_LONG}
-STR_VEHICLE_INFO_NO_CAPACITY                                    :{BLACK}Capacitas: {LTBLUE}Nulla{STRING}
 STR_VEHICLE_INFO_CAPACITY                                       :{BLACK}Capacitas: {LTBLUE}{CARGO_LONG}{STRING}
-STR_VEHICLE_INFO_CAPACITY_MULT                                  :{BLACK}Capacitas: {LTBLUE}{CARGO_LONG}{STRING} (x{NUM})
 STR_VEHICLE_INFO_CAPACITY_CAPACITY                              :{BLACK}Capacitas: {LTBLUE}{CARGO_LONG}, {CARGO_LONG}{STRING}
 
 STR_VEHICLE_INFO_FEEDER_CARGO_VALUE                             :{BLACK}Credita transferendi: {LTBLUE}{CURRENCY_LONG}
@@ -3964,22 +3961,18 @@ STR_QUERY_RENAME_AIRCRAFT_CAPTION                               :{WHITE}Nominare
 STR_VEHICLE_DETAILS_TRAIN_ENGINE_BUILT_AND_VALUE                :{LTBLUE}{ENGINE}{BLACK}   Factum: {LTBLUE}{NUM}{BLACK} Aestimatio: {LTBLUE}{CURRENCY_LONG}
 STR_VEHICLE_DETAILS_TRAIN_WAGON_VALUE                           :{LTBLUE}{ENGINE}{BLACK}   Aestimatio: {LTBLUE}{CURRENCY_LONG}
 
+
 STR_VEHICLE_DETAILS_TRAIN_TOTAL_CAPACITY_TEXT                   :{BLACK}Tota capacitas huius traminis:
 STR_VEHICLE_DETAILS_TRAIN_TOTAL_CAPACITY                        :{LTBLUE}- {CARGO_LONG} ({CARGO_SHORT})
-STR_VEHICLE_DETAILS_TRAIN_TOTAL_CAPACITY_MULT                   :{LTBLUE}- {CARGO_LONG} ({CARGO_SHORT}) (x{NUM})
+
 
 STR_VEHICLE_DETAILS_CARGO_EMPTY                                 :{LTBLUE}Vacuum
 STR_VEHICLE_DETAILS_CARGO_FROM                                  :{LTBLUE}{CARGO_LONG} a {STATION}
-STR_VEHICLE_DETAILS_CARGO_FROM_MULT                             :{LTBLUE}{CARGO_LONG} a {STATION} (x{NUM})
 
 STR_VEHICLE_DETAIL_TAB_CARGO                                    :{BLACK}Onus
 STR_VEHICLE_DETAILS_TRAIN_CARGO_TOOLTIP                         :{BLACK}Monstrare indicia oneris portatum
 STR_VEHICLE_DETAIL_TAB_INFORMATION                              :{BLACK}Indicia
 STR_VEHICLE_DETAILS_TRAIN_INFORMATION_TOOLTIP                   :{BLACK}Monstrare indicia vehiculorum traminis
-STR_VEHICLE_DETAIL_TAB_CAPACITIES                               :{BLACK}Capacitates
-STR_VEHICLE_DETAILS_TRAIN_CAPACITIES_TOOLTIP                    :{BLACK}Monstrare capacitates cuiusque vehiculi
-STR_VEHICLE_DETAIL_TAB_TOTAL_CARGO                              :{BLACK}Tota Onera
-STR_VEHICLE_DETAILS_TRAIN_TOTAL_CARGO_TOOLTIP                   :{BLACK}Monstrare totam capacitatem hamaxostichi, per oneris typum
 
 STR_VEHICLE_DETAILS_TRAIN_ARTICULATED_RV_CAPACITY               :{BLACK}Capacitas: {LTBLUE}{STRING}
 

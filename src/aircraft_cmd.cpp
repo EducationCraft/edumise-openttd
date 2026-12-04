@@ -13,7 +13,6 @@
 #include "news_func.h"
 #include "newgrf_engine.h"
 #include "newgrf_sound.h"
-#include "error_func.h"
 #include "strings_func.h"
 #include "command_func.h"
 #include "window_func.h"
@@ -28,6 +27,7 @@
 #include "company_func.h"
 #include "effectvehicle_func.h"
 #include "station_base.h"
+#include "station_func.h"
 #include "engine_base.h"
 #include "core/random_func.hpp"
 #include "core/backup_type.hpp"
@@ -587,7 +587,7 @@ void HandleAircraftEnterHangar(Aircraft *v)
 
 static void PlayAircraftSound(const Vehicle *v)
 {
-	if (!PlayVehicleSound(v, VSE_START)) {
+	if (!PlayVehicleSound(v, VehicleSoundEvent::Start)) {
 		SndPlayVehicleFx(AircraftVehInfo(v->engine_type)->sfx, v);
 	}
 }
@@ -914,7 +914,7 @@ static bool AircraftController(Aircraft *v)
 		if (u->cur_speed > 32) {
 			v->cur_speed = 0;
 			if (--u->cur_speed == 32) {
-				if (!PlayVehicleSound(v, VSE_START)) {
+				if (!PlayVehicleSound(v, VehicleSoundEvent::Start)) {
 					SoundID sfx = AircraftVehInfo(v->engine_type)->sfx;
 					/* For compatibility with old NewGRF we ignore the sfx property, unless a NewGRF-defined sound is used.
 					 * The baseset has only one helicopter sound, so this only limits using plane or cow sounds. */
@@ -1400,7 +1400,13 @@ static void MaybeCrashAirplane(Aircraft *v)
 	/* Crash the airplane. Remove all goods stored at the station. */
 	for (GoodsEntry &ge : st->goods) {
 		ge.rating = 1;
-		if (ge.HasData()) ge.GetData().cargo.Truncate();
+		if (!ge.HasData()) continue;
+
+		auto &cargo = ge.GetData().cargo;
+		if (cargo.TotalCount() == 0) continue;
+
+		ge.GetOrCreateHistory().lost += cargo.TotalCount();
+		cargo.Truncate();
 	}
 
 	CrashAirplane(v);
@@ -1447,9 +1453,12 @@ static void AircraftLandAirplane(Aircraft *v)
 
 	v->UpdateDeltaXY();
 
-	TriggerAirportTileAnimation(st, vt, AirportAnimationTrigger::AirplaneTouchdown);
+	/* NewGRF airport layouts may cause the aircraft to land outside the airport. */
+	if (st->TileBelongsToAirport(vt)) {
+		TriggerAirportTileAnimation(st, vt, AirportAnimationTrigger::AirplaneTouchdown);
+	}
 
-	if (!PlayVehicleSound(v, VSE_TOUCHDOWN)) {
+	if (!PlayVehicleSound(v, VehicleSoundEvent::Touchdown)) {
 		SndPlayVehicleFx(SND_17_SKID_PLANE, v);
 	}
 }

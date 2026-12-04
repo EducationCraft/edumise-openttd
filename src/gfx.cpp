@@ -10,10 +10,10 @@
 #include "stdafx.h"
 #include "gfx_func.h"
 #include "gfx_layout.h"
-#include "progress.h"
 #include "zoom_func.h"
 #include "blitter/factory.hpp"
 #include "video/video_driver.hpp"
+#include "spritecache.h"
 #include "strings_func.h"
 #include "settings_type.h"
 #include "network/network.h"
@@ -28,21 +28,16 @@
 #include "table/animcursors.h"
 #include "table/string_colours.h"
 #include "table/sprites.h"
-#include "table/control_codes.h"
 
 #include "safeguards.h"
 
+ControlInputs _input_pressed; ///< Control inputs that are currently pressed.
+ControlInputs _input_clicked; ///< Control inputs that have been actioned.
 DirectionKeys _dirkeys; ///< Pressed direction keys.
 bool _fullscreen;
 Support8bpp _support8bpp; ///< State of the support for 8bpp graphics.
 CursorVars _cursor;
-bool _ctrl_pressed;   ///< Is Ctrl pressed?
-bool _shift_pressed;  ///< Is Shift pressed?
 uint16_t _game_speed = 100; ///< Current game-speed; 100 is 1x, 0 is infinite.
-bool _left_button_down;     ///< Is left mouse button pressed?
-bool _left_button_clicked;  ///< Is left mouse button clicked?
-bool _right_button_down;    ///< Is right mouse button pressed?
-bool _right_button_clicked; ///< Is right mouse button clicked?
 DrawPixelInfo _screen;
 bool _screen_disable_anim = false;   ///< Disable palette animation (important for 32bpp-anim blitter during giant screenshot)
 std::atomic<bool> _exit_game;
@@ -539,7 +534,7 @@ static int DrawLayoutLine(const ParagraphLayouter::Line &line, int y, int left, 
 		 * another size would be chosen it won't have truncated too little for
 		 * the truncation dots.
 		 */
-		truncation_layout.emplace(GetEllipsis(), INT32_MAX, line.GetVisualRun(0).GetFont()->fc->GetSize());
+		truncation_layout.emplace(GetEllipsis(), INT32_MAX, line.GetVisualRun(0).GetFont().fontsize);
 		truncation_width = truncation_layout->GetBounds().width;
 
 		/* Is there enough space even for an ellipsis? */
@@ -595,15 +590,15 @@ static int DrawLayoutLine(const ParagraphLayouter::Line &line, int y, int left, 
 			const ParagraphLayouter::VisualRun &run = line.GetVisualRun(run_index);
 			const auto &glyphs = run.GetGlyphs();
 			const auto &positions = run.GetPositions();
-			const Font *f = run.GetFont();
+			const Font &f = run.GetFont();
 
-			FontCache *fc = f->fc;
-			ExtendedTextColour colour{f->colour};
+			FontCache &fc = f.GetFontCache();
+			ExtendedTextColour colour{f.colour};
 			if (colour == TextColour::Invalid || initial_colour.flags.Test(ExtendedTextColourFlag::Forced)) colour = initial_colour;
 			bool colour_has_shadow = !colour.flags.Test(ExtendedTextColourFlag::NoShade) && colour != TextColour::Black;
 			/* Update the last colour for the truncation ellipsis. */
 			last_colour = colour;
-			if (do_shadow && (!fc->GetDrawGlyphShadow() || !colour_has_shadow)) continue;
+			if (do_shadow && (!fc.GetDrawGlyphShadow() || !colour_has_shadow)) continue;
 			SetColourRemap(do_shadow ? TextColour::Black : colour);
 
 			for (size_t i = 0; i < run.GetGlyphCount(); i++) {
@@ -619,7 +614,7 @@ static int DrawLayoutLine(const ParagraphLayouter::Line &line, int y, int left, 
 				/* Truncated away. */
 				if (truncation && (begin_x < min_x || end_x > max_x)) continue;
 
-				const Sprite *sprite = fc->GetGlyph(glyph);
+				const Sprite *sprite = fc.GetGlyph(glyph);
 				/* Check clipping (the "+ 1" is for the shadow). */
 				if (begin_x + sprite->x_offs > dpi_right || begin_x + sprite->x_offs + sprite->width /* - 1 + 1 */ < dpi_left) continue;
 
@@ -1803,20 +1798,48 @@ void SortResolutions()
 }
 
 /**
+ * Calculate target interface scale for a given window size.
+ * @param width The window width.
+ * @param height The window height.
+ * @return The target interface scale.
+ */
+static int GetTargetScale(float width, float height)
+{
+	float xs = _screen.width / width;
+	float ys = _screen.height / height;
+	int scale = std::min(xs, ys) * 100;
+	/* Round down scaling to 25% increments and clamp to limits. */
+	return Clamp((scale / 25) * 25, MIN_INTERFACE_SCALE, MAX_INTERFACE_SCALE);
+}
+
+/**
+ * Get the interface scale for automatic scaling.
+ * @return The automatic interface scale.
+ */
+int GetAutomaticScale()
+{
+	return GetTargetScale(640, 480);
+}
+
+/**
+ * Get the maximum interface scale.
+ * @return The maximum interface scale.
+ */
+int GetMaximumScale()
+{
+	return GetTargetScale(480, 360);
+}
+
+/**
  * Resolve GUI zoom level, if auto-suggestion is requested.
  */
 void UpdateGUIZoom()
 {
 	/* Determine real GUI zoom to use. */
 	if (_gui_scale_cfg == -1) {
-		/* Minimum design size of the game is 640x480. */
-		float xs = _screen.width / 640.f;
-		float ys = _screen.height / 480.f;
-		int scale = std::min(xs, ys) * 100;
-		/* Round down scaling to 25% increments and clamp to limits. */
-		_gui_scale = Clamp((scale / 25) * 25, MIN_INTERFACE_SCALE, MAX_INTERFACE_SCALE);
+		_gui_scale = GetAutomaticScale();
 	} else {
-		_gui_scale = Clamp(_gui_scale_cfg, MIN_INTERFACE_SCALE, MAX_INTERFACE_SCALE);
+		_gui_scale = Clamp(_gui_scale_cfg, MIN_INTERFACE_SCALE, GetMaximumScale());
 	}
 
 	ZoomLevel new_zoom = ScaleGUITrad(1) <= 1 ? ZoomLevel::Normal : ScaleGUITrad(1) >= 4 ? ZoomLevel::In4x : ZoomLevel::In2x;

@@ -11,7 +11,7 @@
 #define STATION_TYPE_H
 
 #include "core/pool_type.hpp"
-#include "tilearea_type.h"
+#include "tilearea_orthogonal.h"
 
 using StationID = PoolID<uint16_t, struct StationIDTag, 64000, 0xFFFF>;
 static constexpr StationID NEW_STATION{0xFFFD};
@@ -76,6 +76,13 @@ enum class StationVehicleType : uint8_t {
 /** Bitset of \c StationVehicleType elements. */
 using StationVehicleTypes = EnumBitSet<StationVehicleType, uint8_t>;
 
+/** Scope of station/roadstop animation or randomisation trigger. */
+enum class TriggerArea : uint8_t {
+	Tile, ///< Trigger an individual tile.
+	Platform, ///< Trigger a single platform.
+	Whole, ///< Trigger the entire station.
+};
+
 /** Randomisation triggers for stations and roadstops */
 enum class StationRandomTrigger : uint8_t {
 	NewCargo, ///< Trigger station on new cargo arrival.
@@ -84,6 +91,7 @@ enum class StationRandomTrigger : uint8_t {
 	VehicleDeparts, ///< Trigger platform when train leaves.
 	VehicleLoads, ///< Trigger platform when train loads/unloads.
 	PathReservation, ///< Trigger platform when train reserves path.
+	End, ///< End marker.
 };
 
 /** Bitset of \c StationRandomTrigger elements. */

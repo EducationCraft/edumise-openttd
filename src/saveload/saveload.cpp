@@ -34,7 +34,6 @@
 #include "../vehicle_base.h"
 #include "../company_func.h"
 #include "../timer/timer_game_economy.h"
-#include "../autoreplace_base.h"
 #include "../roadstop_base.h"
 #include "../linkgraph/linkgraph.h"
 #include "../linkgraph/linkgraphjob.h"
@@ -48,8 +47,10 @@
 #include "../newgrf_railtype.h"
 #include "../newgrf_roadtype.h"
 #include "../settings_internal.h"
-#include "saveload_internal.h"
+#include "saveload_error.hpp"
 #include "saveload_filter.h"
+#include "saveload_func.h"
+#include "saveload_internal.h"
 
 #include <atomic>
 #ifdef __EMSCRIPTEN__
@@ -68,6 +69,7 @@
 #include <lzma.h>
 #endif /* WITH_LIBLZMA */
 
+#include "../table/control_codes.h"
 #include "table/strings.h"
 
 #include "../safeguards.h"
@@ -1222,7 +1224,7 @@ static void SlCopyInternal(void *object, size_t length, VarType conv)
 			return;
 		}
 		/* used for conversion of Money 32bit->64bit */
-		if (conv == (VarFileType::I32 | VarMemType::I64)) {
+		if (conv.file == VarFileType::I32 && conv.mem == VarMemType::I64) {
 			for (uint i = 0; i < length; i++) {
 				static_cast<int64_t *>(object)[i] = std::byteswap(SlReadUint32());
 			}
@@ -1343,7 +1345,6 @@ static uint32_t ReferenceToInt(const void *obj, SLRefType rt)
 		case SLRefType::Station: return static_cast<const Station *>(obj)->index + 1;
 		case SLRefType::Town: return static_cast<const Town *>(obj)->index + 1;
 		case SLRefType::RoadStop: return static_cast<const RoadStop *>(obj)->index + 1;
-		case SLRefType::EngineRenew: return static_cast<const EngineRenew *>(obj)->index + 1;
 		case SLRefType::CargoPacket: return static_cast<const CargoPacket *>(obj)->index + 1;
 		case SLRefType::OrderList: return static_cast<const OrderList *>(obj)->index + 1;
 		case SLRefType::Storage: return static_cast<const PersistentStorage *>(obj)->index + 1;
@@ -1403,10 +1404,6 @@ static void *IntToReference(size_t index, SLRefType rt)
 		case SLRefType::RoadStop:
 			if (RoadStop::IsValidID(index)) return RoadStop::Get(index);
 			SlErrorCorrupt("Referencing invalid RoadStop");
-
-		case SLRefType::EngineRenew:
-			if (EngineRenew::IsValidID(index)) return EngineRenew::Get(index);
-			SlErrorCorrupt("Referencing invalid EngineRenew");
 
 		case SLRefType::CargoPacket:
 			if (CargoPacket::IsValidID(index)) return CargoPacket::Get(index);
@@ -2001,7 +1998,7 @@ std::vector<SaveLoad> SlTableHeader(const SaveLoadTable &slt)
 					}
 
 					/* We don't know this field, so read to nothing. */
-					saveloads.emplace_back(std::move(key), saveload_type, type.Type() | VarMemType::Null, 1, SaveLoadVersion::MinVersion, SaveLoadVersion::MaxVersion, nullptr, 0, std::move(handler));
+					saveloads.emplace_back(std::move(key), saveload_type, VarType{type.Type(), VarMemType::Null}, 1, SaveLoadVersion::MinVersion, SaveLoadVersion::MaxVersion, nullptr, 0, std::move(handler));
 					continue;
 				}
 
@@ -2108,7 +2105,7 @@ std::vector<SaveLoad> SlCompatTableHeader(const SaveLoadTable &slt, const SaveLo
 			/* In old savegames there can be data we no longer care for. We
 			 * skip this by simply reading the amount of bytes indicated and
 			 * send those to /dev/null. */
-			saveloads.emplace_back("", SaveLoadType::Null, VarFileType::U8 | VarMemType::Null, slc.null_length, slc.version_from, slc.version_to, nullptr, 0, nullptr);
+			saveloads.emplace_back("", SaveLoadType::Null, VarType{VarFileType::U8, VarMemType::Null}, slc.null_length, slc.version_from, slc.version_to, nullptr, 0, nullptr);
 		} else {
 			auto sld_it = key_lookup.find(slc.name);
 			/* If this branch triggers, it means that an entry in the
@@ -2958,14 +2955,13 @@ static void ResetSettings()
 	}
 }
 
-extern void ClearOldOrders();
-
 /**
  * Clear temporary data that is passed between various saveload phases.
  */
 static void ResetSaveloadData()
 {
-	ClearOldOrders();
+	_old_order_saveload_pool.Clear();
+	_old_engine_renew_saveload_pool.Clear();
 	ResetTempEngineData();
 	ClearRailTypeLabelList();
 	ClearRoadTypeLabelList();

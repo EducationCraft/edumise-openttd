@@ -9,8 +9,8 @@
 - Niels Martin Hansen (nielsm) - Music system, general coding (since 1.9)
 - Owen Rudge (orudge) - Forum host, OS/2 port (since 0.1)
 - Peter Nelson (peter1138) - Spiritual descendant from NewGRF gods (since 0.4.5)
+- Cyprian Klimaszewski (rito12) - General coding (since 16)
 - Remko Bijker (Rubidium) - Coder and way more (since 0.4.5)
-- Patric Stout (TrueBrain) - NoProgrammer (since 0.3), sys op
 - Tyler Trahan (2TallTyler) - General / Time Lord (since 13)
 - Richard Wheeler (zephyris) - Precision pixel production (since 15)
 
@@ -29,6 +29,7 @@
 - Zdeněk Sojka (SmatZ) - Bug finder and fixer (0.6 - 1.3)
 - José Soler (Terkhen) - General coding (1.0 - 1.4)
 - Christoph Mallon (Tron) - Programmer, code correctness police (0.3 - 0.5)
+- Patric Stout (TrueBrain) - NoProgrammer (0.3 - 15)
 - Thijs Marinussen (Yexo) - AI Framework, General (0.6 - 1.3)
 - Leif Linse (Zuu) - AI/Game Script (1.2 - 1.6)
 

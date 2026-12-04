@@ -19,13 +19,13 @@
 /** Temporary storage of cargo monitoring data for loading or saving it. */
 struct TempStorage {
 	CargoMonitorID number;
-	uint32_t amount;
+	OverflowSafeInt32 amount;
 };
 
 /** Description of the #TempStorage structure for the purpose of load and save. */
 static const SaveLoad _cargomonitor_pair_desc[] = {
-	SLE_VAR(TempStorage, number, VarTypes::U32),
-	SLE_VAR(TempStorage, amount, VarTypes::U32),
+	SaveLoad::Variable<VarFileType::U32>("number", SLE_OBJECT_ADDRESS(TempStorage, number)),
+	SaveLoad::Variable<VarFileType::U32>("amount", SLE_OBJECT_ADDRESS(TempStorage, amount)),
 };
 
 static CargoMonitorID FixupCargoMonitor(CargoMonitorID number)

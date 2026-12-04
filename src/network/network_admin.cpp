@@ -21,7 +21,6 @@
 #include "../console_func.h"
 #include "../core/pool_func.hpp"
 #include "../map_func.h"
-#include "../rev.h"
 #include "../game/game.hpp"
 #include "../script/api/script_event_types.hpp"
 
@@ -416,16 +415,16 @@ NetworkRecvStatus ServerNetworkAdminSocketHandler::SendCompanyEconomy()
 		p->Send_uint8(company->index);
 
 		/* Current information. */
-		p->Send_uint64(company->money);
-		p->Send_uint64(company->current_loan);
-		p->Send_uint64(income);
-		p->Send_uint16(static_cast<uint16_t>(std::min<uint64_t>(UINT16_MAX, company->cur_economy.delivered_cargo.GetSum<OverflowSafeInt64>())));
+		p->Send_uint64(company->money.base());
+		p->Send_uint64(company->current_loan.base());
+		p->Send_uint64(income.base());
+		p->Send_uint16(ClampTo<uint16_t>(company->cur_economy.delivered_cargo.GetSum<OverflowSafeInt64>()));
 
 		/* Send stats for the last 2 quarters. */
 		for (uint i = 0; i < 2; i++) {
-			p->Send_uint64(company->old_economy[i].company_value);
+			p->Send_uint64(company->old_economy[i].company_value.base());
 			p->Send_uint16(company->old_economy[i].performance_history);
-			p->Send_uint16(static_cast<uint16_t>(std::min<uint64_t>(UINT16_MAX, company->old_economy[i].delivered_cargo.GetSum<OverflowSafeInt64>())));
+			p->Send_uint16(ClampTo<uint16_t>(company->old_economy[i].delivered_cargo.GetSum<OverflowSafeInt64>()));
 		}
 
 		this->SendPacket(std::move(p));

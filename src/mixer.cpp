@@ -13,7 +13,6 @@
 #include "core/math_func.hpp"
 #include "framerate_type.h"
 #include "mixer.h"
-#include "settings_type.h"
 
 #include "safeguards.h"
 
@@ -241,13 +240,12 @@ uint32_t MxSetMusicSource(MxStreamCallback music_callback)
 }
 
 
-bool MxInitialize(uint rate)
+void MxInitialize(uint rate)
 {
 	std::lock_guard<std::mutex> lock{ _music_stream_mutex };
 	_play_rate = rate;
 	_max_size  = UINT_MAX / _play_rate;
 	_music_stream = nullptr; /* rate may have changed, any music source is now invalid */
-	return true;
 }
 
 /**

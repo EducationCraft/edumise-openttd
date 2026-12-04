@@ -23,7 +23,6 @@
 #include "viewport_func.h"
 #include "tilehighlight_func.h"
 #include "window_gui.h"
-#include "window_func.h"
 #include "zoom_func.h"
 #include "terraform_cmd.h"
 #include "object_cmd.h"
@@ -354,7 +353,7 @@ public:
 
 		const ObjectSpec *spec = ObjectClass::Get(_object_gui.sel_class)->GetSpec(_object_gui.sel_type);
 		Command<Commands::BuildObjectArea>::Post(STR_ERROR_CAN_T_BUILD_OBJECT, CcPlaySound_CONSTRUCTION_OTHER,
-			end_tile, start_tile, spec->Index(), _object_gui.sel_view, _ctrl_pressed);
+			end_tile, start_tile, spec->Index(), _object_gui.sel_view, IsCtrlPressed());
 	}
 
 	void OnPlaceObjectAbort() override

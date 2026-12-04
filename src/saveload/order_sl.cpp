@@ -10,11 +10,12 @@
 #include "../stdafx.h"
 
 #include "saveload.h"
+#include "saveload_internal.h"
 #include "compat/order_sl_compat.h"
 
-#include "saveload_internal.h"
 #include "../order_backup.h"
 #include "../settings_type.h"
+#include "../vehicle_base.h"
 #include "../network/network.h"
 
 #include "../safeguards.h"
@@ -106,53 +107,20 @@ Order UnpackOldOrder(uint16_t packed)
 }
 
 /** Temporary storage for conversion from old order pool. */
-static std::vector<OldOrderSaveLoadItem> _old_order_saveload_pool;
-
-/**
- * Clear all old orders.
- */
-void ClearOldOrders()
-{
-	_old_order_saveload_pool.clear();
-	_old_order_saveload_pool.shrink_to_fit();
-}
-
-/**
- * Get a pointer to an old order with the given reference index.
- * @param ref_index Reference index (one-based) to get.
- * @return Pointer to old order, or nullptr if not present.
- */
-OldOrderSaveLoadItem *GetOldOrder(size_t ref_index)
-{
-	if (ref_index == 0) return nullptr;
-	assert(ref_index <= _old_order_saveload_pool.size());
-	return &_old_order_saveload_pool[ref_index - 1];
-}
-
-/**
- * Allocate an old order with the given pool index.
- * @param pool_index Pool index (zero-based) to allocate.
- * @return Reference to allocated old order.
- */
-OldOrderSaveLoadItem &AllocateOldOrder(size_t pool_index)
-{
-	assert(pool_index < UINT32_MAX);
-	if (pool_index >= _old_order_saveload_pool.size()) _old_order_saveload_pool.resize(pool_index + 1);
-	return _old_order_saveload_pool[pool_index];
-}
+OldOrderPool _old_order_saveload_pool;
 
 SaveLoadTable GetOrderDescription()
 {
 	static const SaveLoad _order_desc[] = {
-		     SLE_VARNAME(OldOrderSaveLoadItem, order.type,  "type",  VarTypes::U8),
-		     SLE_VARNAME(OldOrderSaveLoadItem, order.flags, "flags", VarTypes::U8),
-		     SLE_VARNAME(OldOrderSaveLoadItem, order.dest,  "dest",  VarTypes::U16),
-		 SLE_CONDVARNAME(OldOrderSaveLoadItem, next, "next", VarFileType::U16 | VarMemType::U32, SaveLoadVersion::MinVersion, SaveLoadVersion::MoreCargoPackets),
-		 SLE_CONDVARNAME(OldOrderSaveLoadItem, next, "next", VarTypes::U32, SaveLoadVersion::MoreCargoPackets, SaveLoadVersion::MaxVersion),
-		 SLE_CONDVARNAME(OldOrderSaveLoadItem, order.refit_cargo, "refit_cargo", VarTypes::U8, SaveLoadVersion::RefitOrders, SaveLoadVersion::MaxVersion),
-		 SLE_CONDVARNAME(OldOrderSaveLoadItem, order.wait_time, "wait_time", VarTypes::U16, SaveLoadVersion::Timetables, SaveLoadVersion::MaxVersion),
-		 SLE_CONDVARNAME(OldOrderSaveLoadItem, order.travel_time, "travel_time", VarTypes::U16, SaveLoadVersion::Timetables, SaveLoadVersion::MaxVersion),
-		 SLE_CONDVARNAME(OldOrderSaveLoadItem, order.max_speed, "max_speed", VarTypes::U16, SaveLoadVersion::OrderMaxSpeed, SaveLoadVersion::MaxVersion),
+		SaveLoad::Variable<VarFileType::U8>("type", SLE_OBJECT_ADDRESS(OldOrderPool::Item, value.type)),
+		SaveLoad::Variable<VarFileType::U8>("flags", SLE_OBJECT_ADDRESS(OldOrderPool::Item, value.flags)),
+		SaveLoad::Variable<VarFileType::U16>("dest", SLE_OBJECT_ADDRESS(OldOrderPool::Item, value.dest)),
+		SaveLoad::Variable<VarFileType::U16>("next", SLE_OBJECT_ADDRESS(OldOrderPool::Item, next), SaveLoadVersion::MinVersion, SaveLoadVersion::MoreCargoPackets),
+		SaveLoad::Variable<VarFileType::U32>("next", SLE_OBJECT_ADDRESS(OldOrderPool::Item, next), SaveLoadVersion::MoreCargoPackets),
+		SaveLoad::Variable<VarFileType::U8>("refit_cargo", SLE_OBJECT_ADDRESS(OldOrderPool::Item, value.refit_cargo), SaveLoadVersion::RefitOrders),
+		SaveLoad::Variable<VarFileType::U16>("wait_time", SLE_OBJECT_ADDRESS(OldOrderPool::Item, value.wait_time), SaveLoadVersion::Timetables),
+		SaveLoad::Variable<VarFileType::U16>("travel_time", SLE_OBJECT_ADDRESS(OldOrderPool::Item, value.travel_time), SaveLoadVersion::Timetables),
+		SaveLoad::Variable<VarFileType::U16>("max_speed", SLE_OBJECT_ADDRESS(OldOrderPool::Item, value.max_speed), SaveLoadVersion::OrderMaxSpeed),
 	};
 
 	return _order_desc;
@@ -177,8 +145,8 @@ struct ORDRChunkHandler : ChunkHandler {
 				SlCopy<VarFileType::U16>(orders);
 
 				for (size_t i = 0; i < len; ++i) {
-					auto &item = AllocateOldOrder(i);
-					item.order.AssignOrder(UnpackVersion4Order(orders[i]));
+					auto &item = _old_order_saveload_pool.Allocate(i);
+					item.value.AssignOrder(UnpackVersion4Order(orders[i]));
 				}
 			} else if (IsSavegameVersionBefore(SaveLoadVersion::BigMap, 2)) {
 				len /= sizeof(uint32_t);
@@ -187,16 +155,16 @@ struct ORDRChunkHandler : ChunkHandler {
 				SlCopy<VarFileType::U32>(orders);
 
 				for (size_t i = 0; i < len; ++i) {
-					auto &item = AllocateOldOrder(i);
-					item.order = Order(GB(orders[i], 0, 8), GB(orders[i], 8, 8), GB(orders[i], 16, 16));
+					auto &item = _old_order_saveload_pool.Allocate(i);
+					item.value = Order(GB(orders[i], 0, 8), GB(orders[i], 8, 8), GB(orders[i], 16, 16));
 				}
 			}
 
 			/* Update all the next pointer. The orders were built like this:
 			 * While the order is valid, the previous order will get its next pointer set */
-			for (uint32_t num = 1; const OldOrderSaveLoadItem &item : _old_order_saveload_pool) {
-				if (!item.order.IsType(OT_NOTHING) && num > 1) {
-					OldOrderSaveLoadItem *prev = GetOldOrder(num - 1);
+			for (uint32_t num = 1; const auto &item : _old_order_saveload_pool.items) {
+				if (!item.value.IsType(OT_NOTHING) && num > 1) {
+					auto *prev = _old_order_saveload_pool.Get(num - 1);
 					if (prev != nullptr) prev->next = num;
 				}
 				++num;
@@ -207,7 +175,7 @@ struct ORDRChunkHandler : ChunkHandler {
 			int index;
 
 			while ((index = SlIterateArray()) != -1) {
-				auto &item = AllocateOldOrder(index);
+				auto &item = _old_order_saveload_pool.Allocate(index);
 				SlObject(&item, slt);
 			}
 		}
@@ -218,13 +186,13 @@ template <typename T>
 class SlOrders : public VectorSaveLoadHandler<SlOrders<T>, T, Order> {
 public:
 	static inline const SaveLoad description[] = {
-		SLE_VAR(Order, type,        VarTypes::U8),
-		SLE_VAR(Order, flags,       VarTypes::U8),
-		SLE_VAR(Order, dest,        VarTypes::U16),
-		SLE_VAR(Order, refit_cargo, VarTypes::U8),
-		SLE_VAR(Order, wait_time,   VarTypes::U16),
-		SLE_VAR(Order, travel_time, VarTypes::U16),
-		SLE_VAR(Order, max_speed,   VarTypes::U16),
+		SaveLoad::Variable<VarFileType::U8>("type", SLE_OBJECT_ADDRESS(Order, type)),
+		SaveLoad::Variable<VarFileType::U8>("flags", SLE_OBJECT_ADDRESS(Order, flags)),
+		SaveLoad::Variable<VarFileType::U16>("dest", SLE_OBJECT_ADDRESS(Order, dest)),
+		SaveLoad::Variable<VarFileType::U8>("refit_cargo", SLE_OBJECT_ADDRESS(Order, refit_cargo)),
+		SaveLoad::Variable<VarFileType::U16>("wait_time", SLE_OBJECT_ADDRESS(Order, wait_time)),
+		SaveLoad::Variable<VarFileType::U16>("travel_time", SLE_OBJECT_ADDRESS(Order, travel_time)),
+		SaveLoad::Variable<VarFileType::U16>("max_speed", SLE_OBJECT_ADDRESS(Order, max_speed)),
 	};
 	static inline const SaveLoadCompatTable compat_description = {};
 
@@ -240,9 +208,9 @@ template class SlOrders<OrderBackup>;
 SaveLoadTable GetOrderListDescription()
 {
 	static const SaveLoad _orderlist_desc[] = {
-		SLE_CONDVARNAME(OrderList, old_order_index, "first", VarFileType::U16 | VarMemType::U32, SaveLoadVersion::MinVersion, SaveLoadVersion::MoreCargoPackets),
-		SLE_CONDVARNAME(OrderList, old_order_index, "first", VarTypes::U32, SaveLoadVersion::MoreCargoPackets, SaveLoadVersion::OrdersOwnedByOrderlist),
-		SLEG_CONDSTRUCTLIST("orders", SlOrders<OrderList>, SaveLoadVersion::OrdersOwnedByOrderlist, SaveLoadVersion::MaxVersion),
+		SaveLoad::Variable<VarFileType::U16>("first", SLE_OBJECT_ADDRESS(OrderList, old_order_index), SaveLoadVersion::MinVersion, SaveLoadVersion::MoreCargoPackets),
+		SaveLoad::Variable<VarFileType::U32>("first", SLE_OBJECT_ADDRESS(OrderList, old_order_index), SaveLoadVersion::MoreCargoPackets, SaveLoadVersion::OrdersOwnedByOrderlist),
+		SaveLoad::StructList<SlOrders<OrderList>>("orders", SaveLoadVersion::OrdersOwnedByOrderlist),
 	};
 
 	return _orderlist_desc;
@@ -283,11 +251,7 @@ struct ORDLChunkHandler : ChunkHandler {
 			SlObject(list, GetOrderListDescription());
 
 			if (migrate_orders) {
-				std::vector<Order> orders;
-				for (OldOrderSaveLoadItem *old_order = GetOldOrder(list->old_order_index); old_order != nullptr; old_order = GetOldOrder(old_order->next)) {
-					orders.push_back(std::move(old_order->order));
-				}
-				list->orders = std::move(orders);
+				list->orders = _old_order_saveload_pool.TransformToVector(list->old_order_index);
 			}
 		}
 	}
@@ -296,24 +260,24 @@ struct ORDLChunkHandler : ChunkHandler {
 SaveLoadTable GetOrderBackupDescription()
 {
 	static const SaveLoad _order_backup_desc[] = {
-		     SLE_VAR(OrderBackup, user,                     VarTypes::U32),
-		     SLE_VAR(OrderBackup, tile,                     VarTypes::U32),
-		     SLE_VAR(OrderBackup, group,                    VarTypes::U16),
-		 SLE_CONDVAR(OrderBackup, service_interval, VarFileType::U32 | VarMemType::U16, SaveLoadVersion::MinVersion, SaveLoadVersion::FixOrderBackup),
-		 SLE_CONDVAR(OrderBackup, service_interval, VarTypes::U16, SaveLoadVersion::FixOrderBackup, SaveLoadVersion::MaxVersion),
-		    SLE_SSTR(OrderBackup, name,                     VarTypes::STR),
-		 SLE_CONDREF(OrderBackup, clone, SLRefType::Vehicle, SaveLoadVersion::FixOrderBackup, SaveLoadVersion::MaxVersion),
-		     SLE_VAR(OrderBackup, cur_real_order_index,     VarTypes::U8),
-		 SLE_CONDVAR(OrderBackup, cur_implicit_order_index, VarTypes::U8, SaveLoadVersion::BackupOrderState, SaveLoadVersion::MaxVersion),
-		 SLE_CONDVAR(OrderBackup, current_order_time, VarFileType::U32 | VarMemType::I32, SaveLoadVersion::BackupOrderState, SaveLoadVersion::MaxVersion),
-		 SLE_CONDVAR(OrderBackup, lateness_counter, VarTypes::I32, SaveLoadVersion::BackupOrderState, SaveLoadVersion::MaxVersion),
-		 SLE_CONDVAR(OrderBackup, timetable_start, VarFileType::I32 | VarMemType::U64, SaveLoadVersion::BackupOrderState, SaveLoadVersion::TimetableStartTicksFix),
-		 SLE_CONDVAR(OrderBackup, timetable_start, VarTypes::U64, SaveLoadVersion::TimetableStartTicksFix, SaveLoadVersion::MaxVersion),
-		 SLE_CONDVAR(OrderBackup, vehicle_flags, VarFileType::U8 | VarMemType::U16, SaveLoadVersion::BackupOrderState, SaveLoadVersion::ServiceIntervalPercent),
-		 SLE_CONDVAR(OrderBackup, vehicle_flags, VarTypes::U16, SaveLoadVersion::ServiceIntervalPercent, SaveLoadVersion::MaxVersion),
-		SLE_CONDVARNAME(OrderBackup, old_order_index, "orders", VarFileType::U16 | VarMemType::U32, SaveLoadVersion::MinVersion, SaveLoadVersion::MoreCargoPackets),
-		SLE_CONDVARNAME(OrderBackup, old_order_index, "orders", VarTypes::U32, SaveLoadVersion::MoreCargoPackets, SaveLoadVersion::OrdersOwnedByOrderlist),
-		SLEG_CONDSTRUCTLIST("orders", SlOrders<OrderBackup>, SaveLoadVersion::OrdersOwnedByOrderlist, SaveLoadVersion::MaxVersion),
+		SaveLoad::Variable<VarFileType::U32>("user", SLE_OBJECT_ADDRESS(OrderBackup, user)),
+		SaveLoad::Variable<VarFileType::U32>("tile", SLE_OBJECT_ADDRESS(OrderBackup, tile)),
+		SaveLoad::Variable<VarFileType::U16>("group", SLE_OBJECT_ADDRESS(OrderBackup, group)),
+		SaveLoad::Variable<VarFileType::U32>("service_interval", SLE_OBJECT_ADDRESS(OrderBackup, service_interval), SaveLoadVersion::MinVersion, SaveLoadVersion::FixOrderBackup),
+		SaveLoad::Variable<VarFileType::U16>("service_interval", SLE_OBJECT_ADDRESS(OrderBackup, service_interval), SaveLoadVersion::FixOrderBackup),
+		SaveLoad::String("name", SLE_OBJECT_ADDRESS(OrderBackup, name)),
+		SaveLoad::Reference<SLRefType::Vehicle>("clone", SLE_OBJECT_ADDRESS(OrderBackup, clone), SaveLoadVersion::FixOrderBackup),
+		SaveLoad::Variable<VarFileType::U8>("cur_real_order_index", SLE_OBJECT_ADDRESS(OrderBackup, cur_real_order_index)),
+		SaveLoad::Variable<VarFileType::U8>("cur_implicit_order_index", SLE_OBJECT_ADDRESS(OrderBackup, cur_implicit_order_index), SaveLoadVersion::BackupOrderState),
+		SaveLoad::Variable<VarFileType::U32>("current_order_time", SLE_OBJECT_ADDRESS(OrderBackup, current_order_time), SaveLoadVersion::BackupOrderState),
+		SaveLoad::Variable<VarFileType::I32>("lateness_counter", SLE_OBJECT_ADDRESS(OrderBackup, lateness_counter), SaveLoadVersion::BackupOrderState),
+		SaveLoad::Variable<VarFileType::I32>("timetable_start", SLE_OBJECT_ADDRESS(OrderBackup, timetable_start), SaveLoadVersion::BackupOrderState, SaveLoadVersion::TimetableStartTicksFix),
+		SaveLoad::Variable<VarFileType::U64>("timetable_start", SLE_OBJECT_ADDRESS(OrderBackup, timetable_start), SaveLoadVersion::TimetableStartTicksFix),
+		SaveLoad::Variable<VarFileType::U8>("vehicle_flags", SLE_OBJECT_ADDRESS(OrderBackup, vehicle_flags), SaveLoadVersion::BackupOrderState, SaveLoadVersion::ServiceIntervalPercent),
+		SaveLoad::Variable<VarFileType::U16>("vehicle_flags", SLE_OBJECT_ADDRESS(OrderBackup, vehicle_flags), SaveLoadVersion::ServiceIntervalPercent),
+		SaveLoad::Variable<VarFileType::U16>("orders", SLE_OBJECT_ADDRESS(OrderBackup, old_order_index), SaveLoadVersion::MinVersion, SaveLoadVersion::MoreCargoPackets),
+		SaveLoad::Variable<VarFileType::U32>("orders", SLE_OBJECT_ADDRESS(OrderBackup, old_order_index), SaveLoadVersion::MoreCargoPackets, SaveLoadVersion::OrdersOwnedByOrderlist),
+		SaveLoad::StructList<SlOrders<OrderBackup>>("orders", SaveLoadVersion::OrdersOwnedByOrderlist),
 	};
 
 	return _order_backup_desc;
@@ -359,11 +323,7 @@ struct BKORChunkHandler : ChunkHandler {
 			SlObject(ob, GetOrderBackupDescription());
 
 			if (migrate_orders) {
-				std::vector<Order> orders;
-				for (OldOrderSaveLoadItem *old_order = GetOldOrder(ob->old_order_index); old_order != nullptr; old_order = GetOldOrder(old_order->next)) {
-					orders.push_back(std::move(old_order->order));
-				}
-				ob->orders = std::move(orders);
+				ob->orders = _old_order_saveload_pool.TransformToVector(ob->old_order_index);
 			}
 		}
 	}

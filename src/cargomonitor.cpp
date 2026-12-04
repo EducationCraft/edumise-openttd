@@ -9,7 +9,9 @@
 
 #include "stdafx.h"
 #include "cargomonitor.h"
+#include "industry.h"
 #include "station_base.h"
+#include "town.h"
 
 #include "safeguards.h"
 
@@ -75,7 +77,7 @@ static int32_t GetAmount(CargoMonitorMap &monitor_map, CargoMonitorID monitor, b
 		}
 		return 0;
 	} else {
-		int32_t result = iter->second;
+		int32_t result = iter->second.base();
 		iter->second = 0;
 		if (!keep_monitoring) monitor_map.erase(iter);
 		return result;
@@ -114,7 +116,7 @@ int32_t GetPickupAmount(CargoMonitorID monitor, bool keep_monitoring)
  * @param st station where the cargo is delivered to.
  * @param dest industry index where the cargo is delivered to.
  */
-void AddCargoDelivery(CargoType cargo_type, CompanyID company, uint32_t amount, Source src, const Station *st, IndustryID dest)
+void AddCargoDelivery(CargoType cargo_type, CompanyID company, int amount, Source src, const Station *st, IndustryID dest)
 {
 	if (amount == 0) return;
 

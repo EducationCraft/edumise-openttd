@@ -10,12 +10,15 @@
 #include "stdafx.h"
 #include "debug.h"
 #include "gui.h"
+#include "graph_gui.h"
 #include "querystring_gui.h"
 #include "textbuf_gui.h"
 #include "company_func.h"
 #include "command_func.h"
+#include "tilearea_spiral.h"
 #include "vehicle_gui.h"
 #include "cargotype.h"
+#include "station_func.h"
 #include "station_gui.h"
 #include "strings_func.h"
 #include "string_func.h"
@@ -110,7 +113,7 @@ template <typename T>
 void FindStationsAroundSelection()
 {
 	/* With distant join we don't know which station will be selected, so don't show any */
-	if (_ctrl_pressed) {
+	if (IsCtrlPressed()) {
 		SetViewportCatchmentSpecializedStation<typename T::StationType>(nullptr, true);
 		return;
 	}
@@ -162,9 +165,9 @@ void CheckRedrawStationCoverage(const Window *w)
 {
 	/* Test if ctrl state changed */
 	static bool _last_ctrl_pressed;
-	if (_ctrl_pressed != _last_ctrl_pressed) {
+	if (IsCtrlPressed() != _last_ctrl_pressed) {
 		_thd.dirty = 0xff;
-		_last_ctrl_pressed = _ctrl_pressed;
+		_last_ctrl_pressed = IsCtrlPressed();
 	}
 
 	if (_thd.dirty & 1) {
@@ -182,9 +185,9 @@ void CheckRedrawWaypointCoverage()
 {
 	/* Test if ctrl state changed */
 	static bool _last_ctrl_pressed;
-	if (_ctrl_pressed != _last_ctrl_pressed) {
+	if (IsCtrlPressed() != _last_ctrl_pressed) {
 		_thd.dirty = 0xff;
-		_last_ctrl_pressed = _ctrl_pressed;
+		_last_ctrl_pressed = IsCtrlPressed();
 	}
 
 	if (_thd.dirty & 1) {
@@ -627,7 +630,7 @@ public:
 				/* do not check HasStationInUse - it is slow and may be invalid */
 				assert(st->owner == this->window_number || st->owner == OWNER_NONE);
 
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					ShowExtraViewportWindow(st->xy);
 				} else {
 					ScrollMainWindowToTile(st->xy);
@@ -640,7 +643,7 @@ public:
 			case WID_STL_BUS:
 			case WID_STL_AIRPLANE:
 			case WID_STL_SHIP:
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					this->filter.facilities.Flip(static_cast<StationFacility>(widget - WID_STL_TRAIN));
 					this->ToggleWidgetLoweredState(widget);
 				} else {
@@ -700,14 +703,14 @@ public:
 			FilterState oldstate = this->filter;
 
 			if (index >= 0 && index < NUM_CARGO) {
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					this->filter.cargoes.Flip(static_cast<CargoType>(index));
 				} else {
 					this->filter.cargoes = static_cast<CargoType>(index);
 					this->filter.include_no_rating = false;
 				}
 			} else if (index == CargoFilterCriteria::CF_NO_RATING) {
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					this->filter.include_no_rating = !this->filter.include_no_rating;
 				} else {
 					this->filter.include_no_rating = true;
@@ -727,11 +730,11 @@ public:
 				this->SetDirty();
 
 				/* Only refresh the list if it's changed. */
-				if (_ctrl_pressed) ReplaceDropDownList(this, this->BuildCargoDropDownList(this->filter_expanded));
+				if (IsCtrlPressed()) ReplaceDropDownList(this, this->BuildCargoDropDownList(this->filter_expanded));
 			}
 
 			/* Always close the list if ctrl is not pressed. */
-			if (!_ctrl_pressed) this->CloseChildWindows(WindowClass::DropdownMenu);
+			if (!IsCtrlPressed()) this->CloseChildWindows(WindowClass::DropdownMenu);
 		}
 	}
 
@@ -858,7 +861,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_station_view_widgets
 		NWidget(NWID_VSCROLLBAR, Colours::Grey, WID_SV_SCROLLBAR),
 	EndContainer(),
 	NWidget(WWT_PANEL, Colours::Grey, WID_SV_ACCEPT_RATING_LIST), SetMinimalSize(249, 23), SetResize(1, 0), EndContainer(),
-	NWidget(NWID_HORIZONTAL, NWidContainerFlag::EqualSize),
+	NWidget(NWID_HORIZONTAL),
 		NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_SV_ACCEPTS_RATINGS), SetMinimalSize(46, 12), SetResize(1, 0), SetFill(1, 1),
 				SetStringTip(STR_STATION_VIEW_RATINGS_BUTTON, STR_STATION_VIEW_RATINGS_TOOLTIP),
 		NWidget(NWID_SELECTION, Colours::Invalid, WID_SV_CLOSE_AIRPORT_SEL),
@@ -866,6 +869,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_station_view_widgets
 					SetStringTip(STR_STATION_VIEW_CLOSE_AIRPORT, STR_STATION_VIEW_CLOSE_AIRPORT_TOOLTIP),
 		EndContainer(),
 		NWidget(WWT_TEXTBTN, Colours::Grey, WID_SV_CATCHMENT), SetMinimalSize(45, 12), SetResize(1, 0), SetFill(1, 1), SetStringTip(STR_BUTTON_CATCHMENT, STR_TOOLTIP_CATCHMENT),
+		NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_SV_GRAPH), SetResize(1, 0), SetFill(1, 0), SetStringTip(STR_STATION_VIEW_GRAPH, STR_STATION_VIEW_GRAPH_TOOLTIP),
 		NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_SV_TRAINS), SetAspect(WidgetDimensions::ASPECT_VEHICLE_ICON), SetFill(0, 1), SetStringTip(STR_TRAIN, STR_STATION_VIEW_SCHEDULED_TRAINS_TOOLTIP),
 		NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_SV_ROADVEHS), SetAspect(WidgetDimensions::ASPECT_VEHICLE_ICON), SetFill(0, 1), SetStringTip(STR_LORRY, STR_STATION_VIEW_SCHEDULED_ROAD_VEHICLES_TOOLTIP),
 		NWidget(WWT_PUSHTXTBTN, Colours::Grey, WID_SV_SHIPS), SetAspect(WidgetDimensions::ASPECT_VEHICLE_ICON), SetFill(0, 1), SetStringTip(STR_SHIP, STR_STATION_VIEW_SCHEDULED_SHIPS_TOOLTIP),
@@ -1971,7 +1975,7 @@ struct StationViewWindow : public Window {
 	void HandleCargoWaitingClick(int row)
 	{
 		if (row < 0 || (uint)row >= this->displayed_rows.size()) return;
-		if (_ctrl_pressed) {
+		if (IsCtrlPressed()) {
 			this->scroll_to_row = row;
 		} else {
 			RowDisplay &display = this->displayed_rows[row];
@@ -1996,6 +2000,7 @@ struct StationViewWindow : public Window {
 
 			case WID_SV_CATCHMENT:
 				SetViewportCatchmentStation(Station::Get(this->window_number), !this->IsWidgetLowered(WID_SV_CATCHMENT));
+				SndClickBeep();
 
 				if (w != nullptr && this->IsWidgetLowered(WID_SV_CATCHMENT)) {
 					if (w->parent->window_class == WindowClass::StationView && w->IsWidgetLowered(WID_QS_MOVE)) SetViewportStationRect(Station::Get(w->parent->window_number), true);
@@ -2004,7 +2009,7 @@ struct StationViewWindow : public Window {
 				break;
 
 			case WID_SV_LOCATION:
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					ShowExtraViewportWindow(Station::Get(this->window_number)->xy);
 				} else {
 					ScrollMainWindowToTile(Station::Get(this->window_number)->xy);
@@ -2064,6 +2069,11 @@ struct StationViewWindow : public Window {
 				this->SelectSortOrder(this->sort_orders[1] == SO_ASCENDING ? SO_DESCENDING : SO_ASCENDING);
 				this->SetTimeout();
 				this->LowerWidget(WID_SV_SORT_ORDER);
+				break;
+			}
+
+			case WID_SV_GRAPH: {
+				ShowStationGraph(this->window_number);
 				break;
 			}
 		}
@@ -2477,7 +2487,7 @@ static bool StationJoinerNeeded(const StationPickerCmdProc &proc)
 	}
 
 	/* only show the popup, if we press ctrl */
-	if (!_ctrl_pressed) return false;
+	if (!IsCtrlPressed()) return false;
 
 	/* Now check if we could build there */
 	return proc(true, StationID::Invalid());

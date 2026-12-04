@@ -8,11 +8,10 @@
 /** @file fileio.cpp Standard in/out file operations. */
 
 #include "stdafx.h"
+#include "core/math_func.hpp"
 #include "core/string_consumer.hpp"
 #include "fileio_func.h"
-#include "spriteloader/spriteloader.hpp"
 #include "debug.h"
-#include "fios.h"
 #include "string_func.h"
 #include "tar_type.h"
 #ifdef _WIN32
@@ -529,7 +528,6 @@ bool TarScanner::AddFile(const std::string &filename, size_t, [[maybe_unused]] c
 			auto value = ParseInteger<size_t>(size, 8);
 			if (!value.has_value()) {
 				Debug(Facility::Misc, Severity::Critical, "The file '{}' has an invalid size for '{}'", filename, name);
-				fclose(f);
 				return false;
 			}
 			skip = *value;
@@ -647,8 +645,9 @@ bool ExtractTar(const std::string &tar_filename, Subdirectory subdir)
 		char buffer[4096];
 		size_t read;
 		for (; to_copy != 0; to_copy -= read) {
-			read = fread(buffer, 1, std::min(to_copy, lengthof(buffer)), *in);
-			if (read <= 0 || fwrite(buffer, 1, read, *out) != read) break;
+			size_t to_read = std::min(to_copy, lengthof(buffer));
+			read = fread(buffer, 1, to_read, *in);
+			if (read != to_read || fwrite(buffer, 1, read, *out) != read) break;
 		}
 
 		if (to_copy != 0) {

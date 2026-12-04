@@ -13,7 +13,6 @@
 #include "../../debug.h"
 #include "../../settings_type.h"
 #include "../../misc/dbg_helpers.h"
-#include "yapf_type.hpp"
 
 /**
  * CYapfBaseT - A-star type path finder base class.
@@ -119,9 +118,6 @@ public:
 public:
 	/** default constructor */
 	inline CYapfBaseT() : settings(&_settings_game.pf.yapf), max_search_nodes(PfGetSettings().max_search_nodes) {}
-
-	/** default destructor */
-	~CYapfBaseT() {}
 
 protected:
 	/**

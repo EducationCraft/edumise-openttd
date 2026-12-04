@@ -30,6 +30,7 @@
 #include "road_cmd.h"
 #include "landscape.h"
 #include "querystring_gui.h"
+#include "textbuf_gui.h"
 #include "window_func.h"
 #include "townname_func.h"
 #include "core/backup_type.hpp"
@@ -474,7 +475,7 @@ public:
 	{
 		switch (widget) {
 			case WID_TV_CENTER_VIEW: // scroll to location
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					ShowExtraViewportWindow(this->town->xy);
 				} else {
 					ScrollMainWindowToTile(this->town->xy);
@@ -491,6 +492,7 @@ public:
 
 			case WID_TV_CATCHMENT:
 				SetViewportCatchmentTown(Town::Get(this->window_number), !this->IsWidgetLowered(WID_TV_CATCHMENT));
+				SndClickBeep();
 				break;
 
 			case WID_TV_EXPAND: // expand town - only available on Scenario editor
@@ -726,6 +728,8 @@ private:
 		STR_SORT_BY_NAME,
 		STR_SORT_BY_POPULATION,
 		STR_SORT_BY_RATING,
+		STR_SORT_BY_PRODUCTION,
+		STR_SORT_BY_TRANSPORTED,
 	};
 	static const std::initializer_list<GUITownList::SortFunction * const> sorter_funcs; ///< Functions to sort towns.
 
@@ -795,6 +799,35 @@ private:
 		/* Sort unrated towns always on ascending town name. */
 		if (before) return TownDirectoryWindow::TownNameSorter(a, b, filter);
 		return TownDirectoryWindow::TownNameSorter(b, a, filter);
+	}
+
+	/** Sort by cargo production. @copydoc GUIList::SorterWithFilter */
+	static bool TownProductionSorter(const Town * const &a, const Town * const &b, const bool &filter)
+	{
+		constexpr auto sum_production = [](int v, const Town::SuppliedCargo &s) -> int {
+			return v + s.history[LAST_MONTH].production;
+		};
+
+		int a_production = std::accumulate(a->supplied.begin(), a->supplied.end(), 0, sum_production);
+		int b_production = std::accumulate(b->supplied.begin(), b->supplied.end(), 0, sum_production);
+
+		if (a_production == b_production) TownDirectoryWindow::TownNameSorter(b, a, filter);
+		return a_production < b_production;
+	}
+
+	/** Sort by cargo transported. @copydoc GUIList::SorterWithFilter */
+	static bool TownTransportedSorter(const Town * const &a, const Town * const &b, const bool &filter)
+	{
+		constexpr auto percent_transported = [](int v, const Town::SuppliedCargo &s) -> int {
+			if (s.history[LAST_MONTH].production == 0) return v;
+			return v + (s.history[LAST_MONTH].transported * 256 / s.history[LAST_MONTH].production);
+		};
+
+		int a_transported = a->supplied.empty() ? 0 : std::accumulate(a->supplied.begin(), a->supplied.end(), 0, percent_transported) / static_cast<int>(a->supplied.size());
+		int b_transported = b->supplied.empty() ? 0 : std::accumulate(b->supplied.begin(), b->supplied.end(), 0, percent_transported) / static_cast<int>(b->supplied.size());
+
+		if (a_transported == b_transported) TownDirectoryWindow::TownNameSorter(b, a, filter);
+		return a_transported < b_transported;
 	}
 
 public:
@@ -961,7 +994,7 @@ public:
 
 				const Town *t = *it;
 				assert(t != nullptr);
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					ShowExtraViewportWindow(t->xy);
 				} else {
 					ScrollMainWindowToTile(t->xy);
@@ -1041,6 +1074,8 @@ const std::initializer_list<GUITownList::SortFunction * const> TownDirectoryWind
 	&TownNameSorter,
 	&TownPopulationSorter,
 	&TownRatingSorter,
+	&TownProductionSorter,
+	&TownTransportedSorter,
 };
 
 /** Window definition for the town directory window. */
@@ -1237,7 +1272,7 @@ public:
 				tile, this->town_size, this->city, this->town_layout, random, townnameparts, name);
 
 		/* Rerandomise name, if success and no cost-estimation. */
-		if (success && !_shift_pressed) this->RandomTownName();
+		if (success && !IsShiftPressed()) this->RandomTownName();
 	}
 
 	void OnClick([[maybe_unused]] Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
@@ -1827,7 +1862,7 @@ struct BuildHouseWindow : public PickerWindow {
 
 		const HouseSpec *spec = HouseSpec::Get(HousePickerCallbacks::sel_type);
 		Command<Commands::PlaceHouseArea>::Post(STR_ERROR_CAN_T_BUILD_HOUSE, CcPlaySound_CONSTRUCTION_OTHER,
-			end_tile, start_tile, spec->Index(), BuildHouseWindow::house_protected, BuildHouseWindow::replace, _ctrl_pressed);
+			end_tile, start_tile, spec->Index(), BuildHouseWindow::house_protected, BuildHouseWindow::replace, IsCtrlPressed());
 	}
 
 	const IntervalTimer<TimerWindow> view_refresh_interval = {std::chrono::milliseconds(2500), [this](auto) {

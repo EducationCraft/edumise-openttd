@@ -10,7 +10,6 @@
 #include "stdafx.h"
 #include "openttd.h"
 #include "command_func.h"
-#include "economy_func.h"
 #include "window_func.h"
 #include "textbuf_gui.h"
 #include "network/network.h"
@@ -21,7 +20,6 @@
 #include "company_base.h"
 #include "tile_map.h"
 #include "texteff.hpp"
-#include "core/backup_type.hpp"
 #include "misc_cmd.h"
 #include "video/video_driver.hpp"
 
@@ -94,10 +92,10 @@ CommandCost CmdDecreaseLoan(DoCommandFlags flags, LoanCommand cmd, Money amount)
 	switch (cmd) {
 		default: return CMD_ERROR; // Invalid method
 		case LoanCommand::Interval: // Pay back one step
-			loan = std::min(c->current_loan, (Money)LOAN_INTERVAL);
+			loan = std::min(c->current_loan, Money{LOAN_INTERVAL});
 			break;
 		case LoanCommand::Max: // Pay back as much as possible
-			loan = std::max(std::min(c->current_loan, GetAvailableMoneyForCommand()), (Money)LOAN_INTERVAL);
+			loan = Clamp(c->current_loan, Money{LOAN_INTERVAL}, GetAvailableMoneyForCommand());
 			loan -= loan % LOAN_INTERVAL;
 			break;
 		case LoanCommand::Amount: // Repay the given amount of loan
@@ -129,7 +127,7 @@ CommandCost CmdSetCompanyMaxLoan(DoCommandFlags flags, CompanyID company, Money 
 {
 	if (_current_company != OWNER_DEITY) return CMD_ERROR;
 	if (amount != COMPANY_MAX_LOAN_DEFAULT) {
-		if (amount < 0 || amount > (Money)MAX_LOAN_LIMIT) return CMD_ERROR;
+		if (amount < 0 || amount > MAX_LOAN_LIMIT) return CMD_ERROR;
 	}
 
 	Company *c = Company::GetIfValid(company);
@@ -137,7 +135,7 @@ CommandCost CmdSetCompanyMaxLoan(DoCommandFlags flags, CompanyID company, Money 
 
 	if (flags.Test(DoCommandFlag::Execute)) {
 		/* Round the amount down to a multiple of LOAN_INTERVAL. */
-		if (amount != COMPANY_MAX_LOAN_DEFAULT) amount -= (int64_t)amount % LOAN_INTERVAL;
+		if (amount != COMPANY_MAX_LOAN_DEFAULT) amount -= amount % LOAN_INTERVAL;
 
 		c->max_loan = amount;
 		InvalidateCompanyWindows(c);
@@ -253,6 +251,6 @@ CommandCost CmdChangeBankBalance(DoCommandFlags flags, TileIndex tile, Money del
 	}
 
 	/* This command doesn't cost anything for deity. */
-	CommandCost zero_cost(expenses_type, (Money)0);
+	CommandCost zero_cost(expenses_type);
 	return zero_cost;
 }

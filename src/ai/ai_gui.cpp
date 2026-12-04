@@ -13,10 +13,10 @@
 #include "../window_func.h"
 #include "../network/network.h"
 #include "../settings_func.h"
+#include "../strings_func.h"
 #include "../network/network_content.h"
 #include "../core/geometry_func.hpp"
 
-#include "ai.hpp"
 #include "ai_gui.hpp"
 #include "ai_config.hpp"
 #include "ai_info.hpp"
@@ -254,7 +254,7 @@ struct AIConfigWindow : public Window {
 			case WID_AIC_LIST: { // Select a slot
 				this->selected_slot = static_cast<CompanyID>(this->vscroll->GetScrolledRowFromWidget(pt.y, this, widget));
 				this->InvalidateData();
-				if (click_count > 1 && IsEditable(this->selected_slot)) ShowScriptListWindow(this->selected_slot, _ctrl_pressed);
+				if (click_count > 1 && IsEditable(this->selected_slot)) ShowScriptListWindow(this->selected_slot, IsCtrlPressed());
 				break;
 			}
 
@@ -286,7 +286,7 @@ struct AIConfigWindow : public Window {
 			}
 
 			case WID_AIC_CHANGE:  // choose other AI
-				if (IsEditable(this->selected_slot)) ShowScriptListWindow(this->selected_slot, _ctrl_pressed);
+				if (IsEditable(this->selected_slot)) ShowScriptListWindow(this->selected_slot, IsCtrlPressed());
 				break;
 
 			case WID_AIC_CONFIGURE: // change the settings for an AI

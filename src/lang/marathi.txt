@@ -524,6 +524,7 @@ STR_GRAPH_CARGO_PAYMENT_CARGO                                   :{TINY_FONT}{BLA
 
 
 
+
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}सविस्तर कामगिरी रेटिंग दाखवा
 
 # Graph key window
@@ -887,6 +888,7 @@ STR_CONFIG_SETTING_WARN_LOST_VEHICLE                            : वाहन �
 
 
 
+
 ###length 4
 
 ###length 4
@@ -973,6 +975,8 @@ STR_CONFIG_SETTING_COMMAND_PAUSE_LEVEL_ALL_ACTIONS              :सर्व �
 ###length 3
 
 ###setting-zero-is-special
+
+
 
 
 
@@ -1440,6 +1444,7 @@ STR_STATION_VIEW_WAITING_CARGO                                  :{WHITE}{CARGO_L
 
 
 
+
 ###length 8
 STR_CARGO_RATING_APPALLING                                      :धक्कादायक
 STR_CARGO_RATING_VERY_POOR                                      :अतिशय दरिद्र
@@ -1670,6 +1675,8 @@ STR_VEHICLE_VIEW_CAPTION                                        :{WHITE}{VEHICLE
 ###length VEHICLE_TYPES
 
 # Extra buttons for train details windows
+
+
 
 
 

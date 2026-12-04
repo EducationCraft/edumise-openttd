@@ -14,7 +14,6 @@
 #include "core/pool_type.hpp"
 #include "core/bitmath_func.hpp"
 #include "cargo_type.h"
-#include "depot_type.h"
 #include "station_type.h"
 #include "vehicle_type.h"
 #include "timer/timer_game_tick.h"
@@ -364,16 +363,6 @@ public:
 	void ConvertFromOldSavegame();
 };
 
-/** Compatibility struct to allow saveload of pool-based orders. */
-struct OldOrderSaveLoadItem {
-	uint32_t index = 0; ///< This order's index (1-based).
-	uint32_t next = 0; ///< The next order index (1-based).
-	Order order{}; ///< The order data.
-};
-
-OldOrderSaveLoadItem *GetOldOrder(size_t pool_index);
-OldOrderSaveLoadItem &AllocateOldOrder(size_t pool_index);
-
 void InsertOrder(Vehicle *v, Order &&new_o, VehicleOrderID sel_ord);
 void DeleteOrder(Vehicle *v, VehicleOrderID sel_ord);
 
@@ -427,9 +416,6 @@ public:
 	{
 		this->Initialize(v);
 	}
-
-	/** Destructor. Invalidates OrderList for re-usage by the pool. */
-	~OrderList() {}
 
 	void Initialize(Vehicle *v);
 

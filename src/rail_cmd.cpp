@@ -8,6 +8,8 @@
 /** @file rail_cmd.cpp Handling of rail tiles. */
 
 #include "stdafx.h"
+#include "bridge.h"
+#include "tilearea_type.h"
 #include "viewport_func.h"
 #include "command_func.h"
 #include "depot_base.h"
@@ -19,7 +21,6 @@
 #include "water.h"
 #include "tunnelbridge_map.h"
 #include "vehicle_func.h"
-#include "sound_func.h"
 #include "tunnelbridge.h"
 #include "elrail_func.h"
 #include "town.h"
@@ -27,8 +28,6 @@
 #include "company_base.h"
 #include "core/backup_type.hpp"
 #include "core/container_func.hpp"
-#include "timer/timer_game_calendar.h"
-#include "strings_func.h"
 #include "company_gui.h"
 #include "object_map.h"
 #include "rail_cmd.h"
@@ -405,7 +404,7 @@ static CommandCost CheckRailSlope(Slope tileh, TrackBits rail_bits, TrackBits ex
 	}
 
 	Foundation f_old = GetRailFoundation(tileh, existing);
-	return CommandCost(ExpensesType::Construction, f_new != f_old ? _price[Price::BuildFoundation] : (Money)0);
+	return CommandCost(ExpensesType::Construction, f_new != f_old ? _price[Price::BuildFoundation] : Money{});
 }
 
 /* Validate functions for rail building */
@@ -1572,38 +1571,38 @@ CommandCost CmdConvertRail(DoCommandFlags flags, TileIndex tile, TileIndex area_
 	CommandCost error = CommandCost(STR_ERROR_NO_SUITABLE_RAILROAD_TRACK); // by default, there is no track to convert.
 	bool found_convertible_track = false; // whether we actually did convert some track (see bug #7633)
 
-	std::unique_ptr<TileIterator> iter = TileIterator::Create(area_start, area_end, diagonal);
-	for (; (tile = *iter) != INVALID_TILE; ++(*iter)) {
-		TileType tt = GetTileType(tile);
+	auto tilearea = CreateOrthoDiagonalArea(area_end, area_start, diagonal);
+	for (TileIndex cur_tile : tilearea) {
+		TileType tt = GetTileType(cur_tile);
 
 		/* Check if there is any track on tile */
 		switch (tt) {
 			case TileType::Railway:
 				break;
 			case TileType::Station:
-				if (!HasStationRail(tile)) continue;
+				if (!HasStationRail(cur_tile)) continue;
 				break;
 			case TileType::Road:
-				if (!IsLevelCrossing(tile)) continue;
+				if (!IsLevelCrossing(cur_tile)) continue;
 				if (RailNoLevelCrossings(totype)) {
 					error.MakeError(STR_ERROR_CROSSING_DISALLOWED_RAIL);
 					continue;
 				}
 				break;
 			case TileType::TunnelBridge:
-				if (GetTunnelBridgeTransportType(tile) != TransportType::Rail) continue;
+				if (GetTunnelBridgeTransportType(cur_tile) != TransportType::Rail) continue;
 				break;
 			default: continue;
 		}
 
 		/* Original railtype we are converting from */
-		RailType type = GetRailType(tile);
+		RailType type = GetRailType(cur_tile);
 
 		/* Converting to the same type or converting 'hidden' elrail -> rail */
 		if (type == totype || (_settings_game.vehicle.disable_elrails && totype == RAILTYPE_RAIL && type == RAILTYPE_ELECTRIC)) continue;
 
 		/* Trying to convert other's rail */
-		CommandCost ret = CheckTileOwnership(tile);
+		CommandCost ret = CheckTileOwnership(cur_tile);
 		if (ret.Failed()) {
 			error = std::move(ret);
 			continue;
@@ -1615,15 +1614,15 @@ CommandCost CmdConvertRail(DoCommandFlags flags, TileIndex tile, TileIndex area_
 		 * Tunnels and bridges have special check later */
 		if (tt != TileType::TunnelBridge) {
 			if (!IsCompatibleRail(type, totype)) {
-				ret = IsPlainRailTile(tile) ? EnsureNoTrainOnTrackBits(tile, GetTrackBits(tile)) : EnsureNoVehicleOnGround(tile);
+				ret = IsPlainRailTile(cur_tile) ? EnsureNoTrainOnTrackBits(cur_tile, GetTrackBits(cur_tile)) : EnsureNoVehicleOnGround(cur_tile);
 				if (ret.Failed()) {
 					error = std::move(ret);
 					continue;
 				}
 			}
 			if (flags.Test(DoCommandFlag::Execute)) { // we can safely convert, too
-				for (Track track : GetReservedTrackbits(tile)) {
-					Train *v = GetTrainForReservation(tile, track);
+				for (Track track : GetReservedTrackbits(cur_tile)) {
+					Train *v = GetTrainForReservation(cur_tile, track);
 					if (v != nullptr && !HasPowerOnRail(v->railtypes, totype)) {
 						/* No power on new rail type, reroute. */
 						FreeTrainTrackReservation(v);
@@ -1632,11 +1631,11 @@ CommandCost CmdConvertRail(DoCommandFlags flags, TileIndex tile, TileIndex area_
 				}
 
 				/* Update the company infrastructure counters. */
-				if (!IsRailStationTile(tile) || !IsStationTileBlocked(tile)) {
-					Company *c = Company::Get(GetTileOwner(tile));
-					uint num_pieces = IsLevelCrossingTile(tile) ? LEVELCROSSING_TRACKBIT_FACTOR : 1;
-					if (IsPlainRailTile(tile)) {
-						TrackBits bits = GetTrackBits(tile);
+				if (!IsRailStationTile(cur_tile) || !IsStationTileBlocked(cur_tile)) {
+					Company *c = Company::Get(GetTileOwner(cur_tile));
+					uint num_pieces = IsLevelCrossingTile(cur_tile) ? LEVELCROSSING_TRACKBIT_FACTOR : 1;
+					if (IsPlainRailTile(cur_tile)) {
+						TrackBits bits = GetTrackBits(cur_tile);
 						num_pieces = bits.Count();
 						if (TracksOverlap(bits)) num_pieces *= num_pieces;
 					}
@@ -1645,10 +1644,10 @@ CommandCost CmdConvertRail(DoCommandFlags flags, TileIndex tile, TileIndex area_
 					DirtyCompanyInfrastructureWindows(c->index);
 				}
 
-				SetRailType(tile, totype);
-				MarkTileDirtyByTile(tile);
+				SetRailType(cur_tile, totype);
+				MarkTileDirtyByTile(cur_tile);
 				/* update power of train on this tile */
-				for (Vehicle *v : VehiclesOnTile(tile)) {
+				for (Vehicle *v : VehiclesOnTile(cur_tile)) {
 					if (v->type == VehicleType::Train) include(affected_trains, Train::From(v)->First());
 				}
 			}
@@ -1657,15 +1656,15 @@ CommandCost CmdConvertRail(DoCommandFlags flags, TileIndex tile, TileIndex area_
 		switch (tt) {
 			default: NOT_REACHED();
 			case TileType::Railway:
-				switch (GetRailTileType(tile)) {
+				switch (GetRailTileType(cur_tile)) {
 					case RailTileType::Depot:
 						if (flags.Test(DoCommandFlag::Execute)) {
 							/* notify YAPF about the track layout change */
-							YapfNotifyTrackLayoutChange(tile, GetRailDepotTrack(tile));
+							YapfNotifyTrackLayoutChange(cur_tile, GetRailDepotTrack(cur_tile));
 
 							/* Update build vehicle window related to this depot */
-							InvalidateWindowData(WindowClass::VehicleDepot, tile);
-							InvalidateWindowData(WindowClass::BuildVehicle, tile);
+							InvalidateWindowData(WindowClass::VehicleDepot, cur_tile);
+							InvalidateWindowData(WindowClass::BuildVehicle, cur_tile);
 						}
 						found_convertible_track = true;
 						cost.AddCost(RailConvertCost(type, totype));
@@ -1674,32 +1673,28 @@ CommandCost CmdConvertRail(DoCommandFlags flags, TileIndex tile, TileIndex area_
 					default: // RailTileType::Normal, RailTileType::Signals
 						if (flags.Test(DoCommandFlag::Execute)) {
 							/* notify YAPF about the track layout change */
-							for (Track track : GetTrackBits(tile)) {
-								YapfNotifyTrackLayoutChange(tile, track);
+							for (Track track : GetTrackBits(cur_tile)) {
+								YapfNotifyTrackLayoutChange(cur_tile, track);
 							}
 						}
 						found_convertible_track = true;
-						cost.AddCost(RailConvertCost(type, totype) * GetTrackBits(tile).Count());
+						cost.AddCost(RailConvertCost(type, totype) * GetTrackBits(cur_tile).Count());
 						break;
 				}
 				break;
 
 			case TileType::TunnelBridge: {
-				TileIndex endtile = GetOtherTunnelBridgeEnd(tile);
+				TileIndex endtile = GetOtherTunnelBridgeEnd(cur_tile);
 
 				/* If both ends of tunnel/bridge are in the range, do not try to convert twice -
 				 * it would cause assert because of different test and exec runs */
-				if (endtile < tile) {
-					if (diagonal) {
-						if (DiagonalTileArea(area_start, area_end).Contains(endtile)) continue;
-					} else {
-						if (OrthogonalTileArea(area_start, area_end).Contains(endtile)) continue;
-					}
+				if (endtile < cur_tile) {
+					if (tilearea.Contains(endtile)) continue;
 				}
 
 				/* When not converting rail <-> el. rail, any vehicle cannot be in tunnel/bridge */
-				if (!IsCompatibleRail(GetRailType(tile), totype)) {
-					ret = TunnelBridgeIsFree(tile, endtile);
+				if (!IsCompatibleRail(GetRailType(cur_tile), totype)) {
+					ret = TunnelBridgeIsFree(cur_tile, endtile);
 					if (ret.Failed()) {
 						error = std::move(ret);
 						continue;
@@ -1707,9 +1702,9 @@ CommandCost CmdConvertRail(DoCommandFlags flags, TileIndex tile, TileIndex area_
 				}
 
 				if (flags.Test(DoCommandFlag::Execute)) {
-					Track track = DiagDirToDiagTrack(GetTunnelBridgeDirection(tile));
-					if (HasTunnelBridgeReservation(tile)) {
-						Train *v = GetTrainForReservation(tile, track);
+					Track track = DiagDirToDiagTrack(GetTunnelBridgeDirection(cur_tile));
+					if (HasTunnelBridgeReservation(cur_tile)) {
+						Train *v = GetTrainForReservation(cur_tile, track);
 						if (v != nullptr && !HasPowerOnRail(v->railtypes, totype)) {
 							/* No power on new rail type, reroute. */
 							FreeTrainTrackReservation(v);
@@ -1718,43 +1713,43 @@ CommandCost CmdConvertRail(DoCommandFlags flags, TileIndex tile, TileIndex area_
 					}
 
 					/* Update the company infrastructure counters. */
-					uint num_pieces = (GetTunnelBridgeLength(tile, endtile) + 2) * TUNNELBRIDGE_TRACKBIT_FACTOR;
-					Company *c = Company::Get(GetTileOwner(tile));
-					c->infrastructure.rail[GetRailType(tile)] -= num_pieces;
+					uint num_pieces = (GetTunnelBridgeLength(cur_tile, endtile) + 2) * TUNNELBRIDGE_TRACKBIT_FACTOR;
+					Company *c = Company::Get(GetTileOwner(cur_tile));
+					c->infrastructure.rail[GetRailType(cur_tile)] -= num_pieces;
 					c->infrastructure.rail[totype] += num_pieces;
 					DirtyCompanyInfrastructureWindows(c->index);
 
-					SetRailType(tile, totype);
+					SetRailType(cur_tile, totype);
 					SetRailType(endtile, totype);
 
-					for (Vehicle *v : VehiclesOnTile(tile)) {
+					for (Vehicle *v : VehiclesOnTile(cur_tile)) {
 						if (v->type == VehicleType::Train) include(affected_trains, Train::From(v)->First());
 					}
 					for (Vehicle *v : VehiclesOnTile(endtile)) {
 						if (v->type == VehicleType::Train) include(affected_trains, Train::From(v)->First());
 					}
 
-					YapfNotifyTrackLayoutChange(tile, track);
+					YapfNotifyTrackLayoutChange(cur_tile, track);
 					YapfNotifyTrackLayoutChange(endtile, track);
 
-					if (IsBridge(tile)) {
-						MarkBridgeDirty(tile);
+					if (IsBridge(cur_tile)) {
+						MarkBridgeDirty(cur_tile);
 					} else {
-						MarkTileDirtyByTile(tile);
+						MarkTileDirtyByTile(cur_tile);
 						MarkTileDirtyByTile(endtile);
 					}
 				}
 
 				found_convertible_track = true;
-				cost.AddCost((GetTunnelBridgeLength(tile, endtile) + 2) * RailConvertCost(type, totype));
+				cost.AddCost((GetTunnelBridgeLength(cur_tile, endtile) + 2) * RailConvertCost(type, totype));
 				break;
 			}
 
 			case TileType::Station:
 			case TileType::Road:
 				if (flags.Test(DoCommandFlag::Execute)) {
-					Track track = ((tt == TileType::Station) ? GetRailStationTrack(tile) : GetCrossingRailTrack(tile));
-					YapfNotifyTrackLayoutChange(tile, track);
+					Track track = ((tt == TileType::Station) ? GetRailStationTrack(cur_tile) : GetCrossingRailTrack(cur_tile));
+					YapfNotifyTrackLayoutChange(cur_tile, track);
 				}
 
 				found_convertible_track = true;
@@ -1947,23 +1942,23 @@ struct FenceOffset : SpriteBounds {
 };
 
 /** Offsets for drawing fences */
-static const FenceOffset _fence_offsets[] = {
-	{Corner::Invalid, 0, 1, 16, 1}, // RFO_FLAT_X_NW
-	{Corner::Invalid, 1, 0, 1, 16}, // RFO_FLAT_Y_NE
-	{Corner::W, 8, 8, 1, 1}, // RFO_FLAT_LEFT
-	{Corner::N, 8, 8, 1, 1}, // RFO_FLAT_UPPER
-	{Corner::Invalid, 0, 1, 16, 1}, // RFO_SLOPE_SW_NW
-	{Corner::Invalid, 1, 0, 1, 16}, // RFO_SLOPE_SE_NE
-	{Corner::Invalid, 0, 1, 16, 1}, // RFO_SLOPE_NE_NW
-	{Corner::Invalid, 1, 0, 1, 16}, // RFO_SLOPE_NW_NE
-	{Corner::Invalid, 0, 15, 16, 1}, // RFO_FLAT_X_SE
-	{Corner::Invalid, 15, 0, 1, 16}, // RFO_FLAT_Y_SW
-	{Corner::E, 8, 8, 1, 1}, // RFO_FLAT_RIGHT
-	{Corner::S, 8, 8, 1, 1}, // RFO_FLAT_LOWER
-	{Corner::Invalid, 0, 15, 16, 1}, // RFO_SLOPE_SW_SE
-	{Corner::Invalid, 15, 0, 1, 16}, // RFO_SLOPE_SE_SW
-	{Corner::Invalid, 0, 15, 16, 1}, // RFO_SLOPE_NE_SE
-	{Corner::Invalid, 15, 0, 1, 16}, // RFO_SLOPE_NW_SW
+static constexpr EnumIndexArray<FenceOffset, RailFenceOffset, RailFenceOffset::End> fence_offsets = {
+	FenceOffset(Corner::Invalid, 0, 1, 16, 1), // RailFenceOffset::FlatXNW
+	FenceOffset(Corner::Invalid, 1, 0, 1, 16), // RailFenceOffset::FlatYNE
+	FenceOffset(Corner::W, 8, 8, 1, 1), // RailFenceOffset::FlatLeft
+	FenceOffset(Corner::N, 8, 8, 1, 1), // RailFenceOffset::FlatUpper
+	FenceOffset(Corner::Invalid, 0, 1, 16, 1), // RailFenceOffset::SlopeSWNW
+	FenceOffset(Corner::Invalid, 1, 0, 1, 16), // RailFenceOffset::SlopeSENE
+	FenceOffset(Corner::Invalid, 0, 1, 16, 1), // RailFenceOffset::SlopeNENW
+	FenceOffset(Corner::Invalid, 1, 0, 1, 16), // RailFenceOffset::SlopeNWNE
+	FenceOffset(Corner::Invalid, 0, 15, 16, 1), // RailFenceOffset::FlatXSE
+	FenceOffset(Corner::Invalid, 15, 0, 1, 16), // RailFenceOffset::FlatYSW
+	FenceOffset(Corner::E, 8, 8, 1, 1), // RailFenceOffset::FlatRight
+	FenceOffset(Corner::S, 8, 8, 1, 1), // RailFenceOffset::FlatLower
+	FenceOffset(Corner::Invalid, 0, 15, 16, 1), // RailFenceOffset::SlopeSWSE
+	FenceOffset(Corner::Invalid, 15, 0, 1, 16), // RailFenceOffset::SlopeSESW
+	FenceOffset(Corner::Invalid, 0, 15, 16, 1), // RailFenceOffset::SlopNESE
+	FenceOffset(Corner::Invalid, 15, 0, 1, 16), // RailFenceOffset::SlopeNWSW
 };
 
 /**
@@ -1976,10 +1971,10 @@ static const FenceOffset _fence_offsets[] = {
 static void DrawTrackFence(const TileInfo *ti, const PalSpriteID &psid, uint num_sprites, RailFenceOffset rfo)
 {
 	int z = ti->z;
-	if (IsValidCorner(_fence_offsets[rfo].height_ref)) {
-		z += GetSlopePixelZInCorner(RemoveHalftileSlope(ti->tileh), _fence_offsets[rfo].height_ref);
+	if (IsValidCorner(fence_offsets[rfo].height_ref)) {
+		z += GetSlopePixelZInCorner(RemoveHalftileSlope(ti->tileh), fence_offsets[rfo].height_ref);
 	}
-	AddSortableSpriteToDraw(psid.sprite + (rfo % num_sprites), psid.pal, ti->x, ti->y, z, _fence_offsets[rfo]);
+	AddSortableSpriteToDraw(psid.sprite + (to_underlying(rfo) % num_sprites), psid.pal, ti->x, ti->y, z, fence_offsets[rfo]);
 }
 
 /**
@@ -1990,8 +1985,8 @@ static void DrawTrackFence(const TileInfo *ti, const PalSpriteID &psid, uint num
  */
 static void DrawTrackFence_NW(const TileInfo *ti, const PalSpriteID &psid, uint num_sprites)
 {
-	RailFenceOffset rfo = RFO_FLAT_X_NW;
-	if (ti->tileh & SLOPE_NW) rfo = (ti->tileh & SLOPE_W) ? RFO_SLOPE_SW_NW : RFO_SLOPE_NE_NW;
+	RailFenceOffset rfo = RailFenceOffset::FlatXNW;
+	if (ti->tileh & SLOPE_NW) rfo = (ti->tileh & SLOPE_W) ? RailFenceOffset::SlopeSWNW : RailFenceOffset::SlopeNENW;
 	DrawTrackFence(ti, psid, num_sprites, rfo);
 }
 
@@ -2003,8 +1998,8 @@ static void DrawTrackFence_NW(const TileInfo *ti, const PalSpriteID &psid, uint 
  */
 static void DrawTrackFence_SE(const TileInfo *ti, const PalSpriteID &psid, uint num_sprites)
 {
-	RailFenceOffset rfo = RFO_FLAT_X_SE;
-	if (ti->tileh & SLOPE_SE) rfo = (ti->tileh & SLOPE_S) ? RFO_SLOPE_SW_SE : RFO_SLOPE_NE_SE;
+	RailFenceOffset rfo = RailFenceOffset::FlatXSE;
+	if (ti->tileh & SLOPE_SE) rfo = (ti->tileh & SLOPE_S) ? RailFenceOffset::SlopeSWSE : RailFenceOffset::SlopeNESE;
 	DrawTrackFence(ti, psid, num_sprites, rfo);
 }
 
@@ -2016,8 +2011,8 @@ static void DrawTrackFence_SE(const TileInfo *ti, const PalSpriteID &psid, uint 
  */
 static void DrawTrackFence_NE(const TileInfo *ti, const PalSpriteID &psid, uint num_sprites)
 {
-	RailFenceOffset rfo = RFO_FLAT_Y_NE;
-	if (ti->tileh & SLOPE_NE) rfo = (ti->tileh & SLOPE_E) ? RFO_SLOPE_SE_NE : RFO_SLOPE_NW_NE;
+	RailFenceOffset rfo = RailFenceOffset::FlatYNE;
+	if (ti->tileh & SLOPE_NE) rfo = (ti->tileh & SLOPE_E) ? RailFenceOffset::SlopeSENE : RailFenceOffset::SlopeNWNE;
 	DrawTrackFence(ti, psid, num_sprites, rfo);
 }
 
@@ -2029,8 +2024,8 @@ static void DrawTrackFence_NE(const TileInfo *ti, const PalSpriteID &psid, uint 
  */
 static void DrawTrackFence_SW(const TileInfo *ti, const PalSpriteID &psid, uint num_sprites)
 {
-	RailFenceOffset rfo = RFO_FLAT_Y_SW;
-	if (ti->tileh & SLOPE_SW) rfo = (ti->tileh & SLOPE_S) ? RFO_SLOPE_SE_SW : RFO_SLOPE_NW_SW;
+	RailFenceOffset rfo = RailFenceOffset::FlatYSW;
+	if (ti->tileh & SLOPE_SW) rfo = (ti->tileh & SLOPE_S) ? RailFenceOffset::SlopeSESW : RailFenceOffset::SlopeNWSW;
 	DrawTrackFence(ti, psid, num_sprites, rfo);
 }
 
@@ -2057,18 +2052,16 @@ static void DrawTrackDetails(const TileInfo *ti, const RailTypeInfo *rti, Palett
 	assert(num_sprites > 0);
 
 	switch (GetRailGroundType(ti->tile)) {
-		case RailGroundType::FenceNW:     DrawTrackFence_NW(ti, psid, num_sprites); break;
-		case RailGroundType::FenceSE:     DrawTrackFence_SE(ti, psid, num_sprites); break;
-		case RailGroundType::FenceSENW:   DrawTrackFence_NW(ti, psid, num_sprites);
-		                                  DrawTrackFence_SE(ti, psid, num_sprites); break;
-		case RailGroundType::FenceNE:     DrawTrackFence_NE(ti, psid, num_sprites); break;
-		case RailGroundType::FenceSW:     DrawTrackFence_SW(ti, psid, num_sprites); break;
-		case RailGroundType::FenceNESW:   DrawTrackFence_NE(ti, psid, num_sprites);
-		                                  DrawTrackFence_SW(ti, psid, num_sprites); break;
-		case RailGroundType::FenceVert1:  DrawTrackFence(ti, psid, num_sprites, RFO_FLAT_LEFT);  break;
-		case RailGroundType::FenceVert2:  DrawTrackFence(ti, psid, num_sprites, RFO_FLAT_RIGHT); break;
-		case RailGroundType::FenceHoriz1: DrawTrackFence(ti, psid, num_sprites, RFO_FLAT_UPPER); break;
-		case RailGroundType::FenceHoriz2: DrawTrackFence(ti, psid, num_sprites, RFO_FLAT_LOWER); break;
+		case RailGroundType::FenceNW: DrawTrackFence_NW(ti, psid, num_sprites); break;
+		case RailGroundType::FenceSE: DrawTrackFence_SE(ti, psid, num_sprites); break;
+		case RailGroundType::FenceSENW: DrawTrackFence_NW(ti, psid, num_sprites); DrawTrackFence_SE(ti, psid, num_sprites); break;
+		case RailGroundType::FenceNE: DrawTrackFence_NE(ti, psid, num_sprites); break;
+		case RailGroundType::FenceSW: DrawTrackFence_SW(ti, psid, num_sprites); break;
+		case RailGroundType::FenceNESW: DrawTrackFence_NE(ti, psid, num_sprites); DrawTrackFence_SW(ti, psid, num_sprites); break;
+		case RailGroundType::FenceVert1: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatLeft);  break;
+		case RailGroundType::FenceVert2: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatRight); break;
+		case RailGroundType::FenceHoriz1: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatUpper); break;
+		case RailGroundType::FenceHoriz2: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatLower); break;
 		case RailGroundType::HalfTileWater: {
 			Corner track_corner;
 			if (IsHalftileSlope(ti->tileh)) {
@@ -2079,10 +2072,10 @@ static void DrawTrackDetails(const TileInfo *ti, const RailTypeInfo *rti, Palett
 				track_corner = OppositeCorner(GetHighestSlopeCorner(ComplementSlope(ti->tileh)));
 			}
 			switch (track_corner) {
-				case Corner::W: DrawTrackFence(ti, psid, num_sprites, RFO_FLAT_LEFT); break;
-				case Corner::S: DrawTrackFence(ti, psid, num_sprites, RFO_FLAT_LOWER); break;
-				case Corner::E: DrawTrackFence(ti, psid, num_sprites, RFO_FLAT_RIGHT); break;
-				case Corner::N: DrawTrackFence(ti, psid, num_sprites, RFO_FLAT_UPPER); break;
+				case Corner::W: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatLeft); break;
+				case Corner::S: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatLower); break;
+				case Corner::E: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatRight); break;
+				case Corner::N: DrawTrackFence(ti, psid, num_sprites, RailFenceOffset::FlatUpper); break;
 				default: NOT_REACHED();
 			}
 			break;
@@ -2158,77 +2151,77 @@ static void DrawTrackBitsOverlay(TileInfo *ti, TrackBits track, const RailTypeIn
 		DrawGroundSprite(ground + track.base() - 1, PAL_NONE);
 
 		/* Draw reserved track bits */
-		if (pbs.Test(Track::X))     DrawGroundSprite(overlay + RTO_X, PALETTE_CRASH);
-		if (pbs.Test(Track::Y))     DrawGroundSprite(overlay + RTO_Y, PALETTE_CRASH);
-		if (pbs.Test(Track::Upper)) DrawTrackSprite(overlay + RTO_N, PALETTE_CRASH, ti, SLOPE_N);
-		if (pbs.Test(Track::Lower)) DrawTrackSprite(overlay + RTO_S, PALETTE_CRASH, ti, SLOPE_S);
-		if (pbs.Test(Track::Right)) DrawTrackSprite(overlay + RTO_E, PALETTE_CRASH, ti, SLOPE_E);
-		if (pbs.Test(Track::Left))  DrawTrackSprite(overlay + RTO_W, PALETTE_CRASH, ti, SLOPE_W);
+		if (pbs.Test(Track::X)) DrawGroundSprite(overlay + RailTrackOffset::X, PALETTE_CRASH);
+		if (pbs.Test(Track::Y)) DrawGroundSprite(overlay + RailTrackOffset::Y, PALETTE_CRASH);
+		if (pbs.Test(Track::Upper)) DrawTrackSprite(overlay + RailTrackOffset::N, PALETTE_CRASH, ti, SLOPE_N);
+		if (pbs.Test(Track::Lower)) DrawTrackSprite(overlay + RailTrackOffset::S, PALETTE_CRASH, ti, SLOPE_S);
+		if (pbs.Test(Track::Right)) DrawTrackSprite(overlay + RailTrackOffset::E, PALETTE_CRASH, ti, SLOPE_E);
+		if (pbs.Test(Track::Left)) DrawTrackSprite(overlay + RailTrackOffset::W, PALETTE_CRASH, ti, SLOPE_W);
 	} else if (ti->tileh == SLOPE_NW && track == Track::Y) {
-		DrawGroundSprite(ground + RTO_SLOPE_NW, PAL_NONE);
-		if (pbs.Any()) DrawGroundSprite(overlay + RTO_SLOPE_NW, PALETTE_CRASH);
+		DrawGroundSprite(ground + RailTrackOffset::SlopeNW, PAL_NONE);
+		if (pbs.Any()) DrawGroundSprite(overlay + RailTrackOffset::SlopeNW, PALETTE_CRASH);
 	} else if (ti->tileh == SLOPE_NE && track == Track::X) {
-		DrawGroundSprite(ground + RTO_SLOPE_NE, PAL_NONE);
-		if (pbs.Any()) DrawGroundSprite(overlay + RTO_SLOPE_NE, PALETTE_CRASH);
+		DrawGroundSprite(ground + RailTrackOffset::SlopeNE, PAL_NONE);
+		if (pbs.Any()) DrawGroundSprite(overlay + RailTrackOffset::SlopeNE, PALETTE_CRASH);
 	} else if (ti->tileh == SLOPE_SE && track == Track::Y) {
-		DrawGroundSprite(ground + RTO_SLOPE_SE, PAL_NONE);
-		if (pbs.Any()) DrawGroundSprite(overlay + RTO_SLOPE_SE, PALETTE_CRASH);
+		DrawGroundSprite(ground + RailTrackOffset::SlopeSE, PAL_NONE);
+		if (pbs.Any()) DrawGroundSprite(overlay + RailTrackOffset::SlopeSE, PALETTE_CRASH);
 	} else if (ti->tileh == SLOPE_SW && track == Track::X) {
-		DrawGroundSprite(ground + RTO_SLOPE_SW, PAL_NONE);
-		if (pbs.Any()) DrawGroundSprite(overlay + RTO_SLOPE_SW, PALETTE_CRASH);
+		DrawGroundSprite(ground + RailTrackOffset::SlopeSW, PAL_NONE);
+		if (pbs.Any()) DrawGroundSprite(overlay + RailTrackOffset::SlopeSW, PALETTE_CRASH);
 	} else {
 		switch (track.base()) {
 			/* Draw single ground sprite when not overlapping. No track overlay
 			 * is necessary for these sprites. */
-			case TrackBits{Track::X}.base(): DrawGroundSprite(ground + RTO_X, PAL_NONE); break;
-			case TrackBits{Track::Y}.base(): DrawGroundSprite(ground + RTO_Y, PAL_NONE); break;
-			case TrackBits{Track::Upper}.base(): DrawTrackSprite(ground + RTO_N, PAL_NONE, ti, SLOPE_N); break;
-			case TrackBits{Track::Lower}.base(): DrawTrackSprite(ground + RTO_S, PAL_NONE, ti, SLOPE_S); break;
-			case TrackBits{Track::Right}.base(): DrawTrackSprite(ground + RTO_E, PAL_NONE, ti, SLOPE_E); break;
-			case TrackBits{Track::Left}.base(): DrawTrackSprite(ground + RTO_W, PAL_NONE, ti, SLOPE_W); break;
-			case TRACK_BIT_CROSS.base(): DrawGroundSprite(ground + RTO_CROSSING_XY, PAL_NONE); break;
+			case TrackBits{Track::X}.base(): DrawGroundSprite(ground + RailTrackOffset::X, PAL_NONE); break;
+			case TrackBits{Track::Y}.base(): DrawGroundSprite(ground + RailTrackOffset::Y, PAL_NONE); break;
+			case TrackBits{Track::Upper}.base(): DrawTrackSprite(ground + RailTrackOffset::N, PAL_NONE, ti, SLOPE_N); break;
+			case TrackBits{Track::Lower}.base(): DrawTrackSprite(ground + RailTrackOffset::S, PAL_NONE, ti, SLOPE_S); break;
+			case TrackBits{Track::Right}.base(): DrawTrackSprite(ground + RailTrackOffset::E, PAL_NONE, ti, SLOPE_E); break;
+			case TrackBits{Track::Left}.base(): DrawTrackSprite(ground + RailTrackOffset::W, PAL_NONE, ti, SLOPE_W); break;
+			case TRACK_BIT_CROSS.base(): DrawGroundSprite(ground + RailTrackOffset::CrossingXY, PAL_NONE); break;
 			case TRACK_BIT_HORZ.base():
-				DrawTrackSprite(ground + RTO_N, PAL_NONE, ti, SLOPE_N);
-			    DrawTrackSprite(ground + RTO_S, PAL_NONE, ti, SLOPE_S);
+				DrawTrackSprite(ground + RailTrackOffset::N, PAL_NONE, ti, SLOPE_N);
+			    DrawTrackSprite(ground + RailTrackOffset::S, PAL_NONE, ti, SLOPE_S);
 				break;
 			case TRACK_BIT_VERT.base():
-				DrawTrackSprite(ground + RTO_E, PAL_NONE, ti, SLOPE_E);
-			    DrawTrackSprite(ground + RTO_W, PAL_NONE, ti, SLOPE_W);
+				DrawTrackSprite(ground + RailTrackOffset::E, PAL_NONE, ti, SLOPE_E);
+			    DrawTrackSprite(ground + RailTrackOffset::W, PAL_NONE, ti, SLOPE_W);
 				break;
 
 			default:
 				/* We're drawing a junction tile */
 				if (!track.Any(TRACK_BIT_3WAY_NE)) {
-					DrawGroundSprite(ground + RTO_JUNCTION_SW, PAL_NONE);
+					DrawGroundSprite(ground + RailTrackOffset::JunctionSW, PAL_NONE);
 				} else if (!track.Any(TRACK_BIT_3WAY_SW)) {
-					DrawGroundSprite(ground + RTO_JUNCTION_NE, PAL_NONE);
+					DrawGroundSprite(ground + RailTrackOffset::JunctionNE, PAL_NONE);
 				} else if (!track.Any(TRACK_BIT_3WAY_NW)) {
-					DrawGroundSprite(ground + RTO_JUNCTION_SE, PAL_NONE);
+					DrawGroundSprite(ground + RailTrackOffset::JunctionSE, PAL_NONE);
 				} else if (!track.Any(TRACK_BIT_3WAY_SE)) {
-					DrawGroundSprite(ground + RTO_JUNCTION_NW, PAL_NONE);
+					DrawGroundSprite(ground + RailTrackOffset::JunctionNW, PAL_NONE);
 				} else {
-					DrawGroundSprite(ground + RTO_JUNCTION_NSEW, PAL_NONE);
+					DrawGroundSprite(ground + RailTrackOffset::JunctionNSEW, PAL_NONE);
 				}
 
 				/* Mask out PBS bits as we shall draw them afterwards anyway. */
 				track.Reset(pbs);
 
 				/* Draw regular track bits */
-				if (track.Test(Track::X))     DrawGroundSprite(overlay + RTO_X, PAL_NONE);
-				if (track.Test(Track::Y))     DrawGroundSprite(overlay + RTO_Y, PAL_NONE);
-				if (track.Test(Track::Upper)) DrawGroundSprite(overlay + RTO_N, PAL_NONE);
-				if (track.Test(Track::Lower)) DrawGroundSprite(overlay + RTO_S, PAL_NONE);
-				if (track.Test(Track::Right)) DrawGroundSprite(overlay + RTO_E, PAL_NONE);
-				if (track.Test(Track::Left))  DrawGroundSprite(overlay + RTO_W, PAL_NONE);
+				if (track.Test(Track::X)) DrawGroundSprite(overlay + RailTrackOffset::X, PAL_NONE);
+				if (track.Test(Track::Y)) DrawGroundSprite(overlay + RailTrackOffset::Y, PAL_NONE);
+				if (track.Test(Track::Upper)) DrawGroundSprite(overlay + RailTrackOffset::N, PAL_NONE);
+				if (track.Test(Track::Lower)) DrawGroundSprite(overlay + RailTrackOffset::S, PAL_NONE);
+				if (track.Test(Track::Right)) DrawGroundSprite(overlay + RailTrackOffset::E, PAL_NONE);
+				if (track.Test(Track::Left)) DrawGroundSprite(overlay + RailTrackOffset::W, PAL_NONE);
 		}
 
 		/* Draw reserved track bits */
-		if (pbs.Test(Track::X))     DrawGroundSprite(overlay + RTO_X, PALETTE_CRASH);
-		if (pbs.Test(Track::Y))     DrawGroundSprite(overlay + RTO_Y, PALETTE_CRASH);
-		if (pbs.Test(Track::Upper)) DrawTrackSprite(overlay + RTO_N, PALETTE_CRASH, ti, SLOPE_N);
-		if (pbs.Test(Track::Lower)) DrawTrackSprite(overlay + RTO_S, PALETTE_CRASH, ti, SLOPE_S);
-		if (pbs.Test(Track::Right)) DrawTrackSprite(overlay + RTO_E, PALETTE_CRASH, ti, SLOPE_E);
-		if (pbs.Test(Track::Left))  DrawTrackSprite(overlay + RTO_W, PALETTE_CRASH, ti, SLOPE_W);
+		if (pbs.Test(Track::X)) DrawGroundSprite(overlay + RailTrackOffset::X, PALETTE_CRASH);
+		if (pbs.Test(Track::Y)) DrawGroundSprite(overlay + RailTrackOffset::Y, PALETTE_CRASH);
+		if (pbs.Test(Track::Upper)) DrawTrackSprite(overlay + RailTrackOffset::N, PALETTE_CRASH, ti, SLOPE_N);
+		if (pbs.Test(Track::Lower)) DrawTrackSprite(overlay + RailTrackOffset::S, PALETTE_CRASH, ti, SLOPE_S);
+		if (pbs.Test(Track::Right)) DrawTrackSprite(overlay + RailTrackOffset::E, PALETTE_CRASH, ti, SLOPE_E);
+		if (pbs.Test(Track::Left)) DrawTrackSprite(overlay + RailTrackOffset::W, PALETTE_CRASH, ti, SLOPE_W);
 	}
 
 	if (IsValidCorner(halftile_corner)) {
@@ -2256,10 +2249,10 @@ static void DrawTrackBitsOverlay(TileInfo *ti, TrackBits track, const RailTypeIn
 		int offset;
 		switch (FindFirstTrack(track)) {
 			default: NOT_REACHED();
-			case Track::Upper: offset = RTO_N; break;
-			case Track::Lower: offset = RTO_S; break;
-			case Track::Right: offset = RTO_E; break;
-			case Track::Left:  offset = RTO_W; break;
+			case Track::Upper: offset = to_underlying(RailTrackOffset::N); break;
+			case Track::Lower: offset = to_underlying(RailTrackOffset::S); break;
+			case Track::Right: offset = to_underlying(RailTrackOffset::E); break;
+			case Track::Left: offset = to_underlying(RailTrackOffset::W); break;
 		}
 
 		DrawTrackSprite(ground + offset, PAL_NONE, ti, fake_slope);
@@ -2539,13 +2532,13 @@ static void DrawTile_Rail(TileInfo *ti)
 					if (!IsInvisibilitySet(TransparencyOption::Buildings)) break;
 					[[fallthrough]];
 				case DiagDirection::SW:
-					DrawGroundSprite(ground + RTO_X, PAL_NONE);
+					DrawGroundSprite(ground + RailTrackOffset::X, PAL_NONE);
 					break;
 				case DiagDirection::NW:
 					if (!IsInvisibilitySet(TransparencyOption::Buildings)) break;
 					[[fallthrough]];
 				case DiagDirection::SE:
-					DrawGroundSprite(ground + RTO_Y, PAL_NONE);
+					DrawGroundSprite(ground + RailTrackOffset::Y, PAL_NONE);
 					break;
 				default:
 					break;
@@ -2559,13 +2552,13 @@ static void DrawTile_Rail(TileInfo *ti)
 						if (!IsInvisibilitySet(TransparencyOption::Buildings)) break;
 						[[fallthrough]];
 					case DiagDirection::SW:
-						DrawGroundSprite(overlay + RTO_X, PALETTE_CRASH);
+						DrawGroundSprite(overlay + RailTrackOffset::X, PALETTE_CRASH);
 						break;
 					case DiagDirection::NW:
 						if (!IsInvisibilitySet(TransparencyOption::Buildings)) break;
 						[[fallthrough]];
 					case DiagDirection::SE:
-						DrawGroundSprite(overlay + RTO_Y, PALETTE_CRASH);
+						DrawGroundSprite(overlay + RailTrackOffset::Y, PALETTE_CRASH);
 						break;
 					default:
 						break;
@@ -2626,8 +2619,8 @@ void DrawTrainDepotSprite(int x, int y, DiagDirection dir, RailType railtype)
 		SpriteID ground = GetCustomRailSprite(rti, INVALID_TILE, RailSpriteType::Ground);
 
 		switch (dir) {
-			case DiagDirection::SW: DrawSprite(ground + RTO_X, PAL_NONE, x, y); break;
-			case DiagDirection::SE: DrawSprite(ground + RTO_Y, PAL_NONE, x, y); break;
+			case DiagDirection::SW: DrawSprite(ground + RailTrackOffset::X, PAL_NONE, x, y); break;
+			case DiagDirection::SE: DrawSprite(ground + RailTrackOffset::Y, PAL_NONE, x, y); break;
 			default: break;
 		}
 	}
@@ -3179,7 +3172,7 @@ static CommandCost TerraformTile_Rail(TileIndex tile, DoCommandFlags flags, int 
 		if (flags.Test(DoCommandFlag::Execute)) SetRailGroundType(tile, RailGroundType::Barren);
 
 		/* allow terraforming */
-		return CommandCost(ExpensesType::Construction, was_water ? _price[Price::ClearWater] : (Money)0);
+		return CommandCost(ExpensesType::Construction, was_water ? _price[Price::ClearWater] : Money{});
 	} else if (_settings_game.construction.build_on_slopes && AutoslopeEnabled() &&
 			AutoslopeCheckForEntranceEdge(tile, z_new, tileh_new, GetRailDepotDirection(tile))) {
 		return CommandCost(ExpensesType::Construction, _price[Price::BuildFoundation]);

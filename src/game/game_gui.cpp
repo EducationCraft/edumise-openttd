@@ -10,7 +10,8 @@
 #include "../stdafx.h"
 #include "../error.h"
 #include "../settings_gui.h"
-#include "../querystring_gui.h"
+#include "../strings_func.h"
+#include "../textbuf_gui.h"
 #include "../window_func.h"
 #include "../network/network.h"
 #include "../network/network_content.h"
@@ -237,12 +238,12 @@ struct GSConfigWindow : public Window {
 		switch (widget) {
 			case WID_GSC_GSLIST: {
 				this->InvalidateData();
-				if (click_count > 1 && _game_mode != GameMode::Normal) ShowScriptListWindow(OWNER_DEITY, _ctrl_pressed);
+				if (click_count > 1 && _game_mode != GameMode::Normal) ShowScriptListWindow(OWNER_DEITY, IsCtrlPressed());
 				break;
 			}
 
 			case WID_GSC_CHANGE:  // choose other Game Script
-				ShowScriptListWindow(OWNER_DEITY, _ctrl_pressed);
+				ShowScriptListWindow(OWNER_DEITY, IsCtrlPressed());
 				break;
 
 			case WID_GSC_CONTENT_DOWNLOAD:

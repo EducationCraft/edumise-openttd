@@ -15,14 +15,18 @@
  * functions may still be available if you return an older API version
  * in GetAPIVersion() in info.nut.
  *
- * \b 16.0
+ * \b 17.0
  *
  * This version is not yet released. The following changes are not set in stone yet.
  *
+ * \b 16.0
+ *
  * API additions:
- * \li GSRail.RemoveRailDepot
- * \li GSTown.GetTownActionCost (EduCraft fork)
- * \li GSCompany.GetAnnualExpenseValue (EduCraft fork)
+ * \li GSRail::RemoveRailDepot
+ * \li GSDepot
+ * \li GSError::ERR_CAT_DEPOT
+ * \li GSTown::GetTownActionCost (EduCraft fork)
+ * \li GSCompany::GetAnnualExpenseValue (EduCraft fork)
  *
  * Other changes:
  * \li GSTown::ExpandTown Change to town expansion to match expected behaviour with the 'allow_town_roads' setting

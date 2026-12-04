@@ -356,6 +356,7 @@ STR_GRAPH_Y_LABEL_NUMBER                                        :{TINY_FONT}{COM
 
 
 
+
 # Graph key window
 
 # Company league window
@@ -667,6 +668,7 @@ STR_CONFIG_SETTING_PLANE_CRASHES_NORMAL                         :normala
 
 
 
+
 ###length 4
 
 ###length 4
@@ -754,6 +756,8 @@ STR_CONFIG_SETTING_SMALLMAP_LAND_COLOUR_VIOLET                  :Violkolora
 ###length 3
 
 ###setting-zero-is-special
+
+
 
 
 
@@ -1027,8 +1031,6 @@ STR_OBJECT_BUILD_SIZE                                           :{BLACK}Grandeso
 
 # Industry cargoes window
 STR_INDUSTRY_CARGOES_INDUSTRY_CAPTION                           :{WHITE}Industrio-kateno por {STRING} industrio
-STR_INDUSTRY_CARGOES_PRODUCERS                                  :{WHITE}Produktanta industrii
-STR_INDUSTRY_CARGOES_CUSTOMERS                                  :{WHITE}Aceptanta industrii
 STR_INDUSTRY_CARGOES_HOUSES                                     :{WHITE}Domi
 STR_INDUSTRY_DISPLAY_CHAIN                                      :{BLACK}Montras kateno
 STR_INDUSTRY_CARGOES_NOTIFY_SMALLMAP                            :{BLACK}Ligilo ad mapeto
@@ -1184,6 +1186,7 @@ STR_STATION_VIEW_CAPTION                                        :{WHITE}{STATION
 STR_STATION_VIEW_WAITING_CARGO                                  :{WHITE}{CARGO_LONG}
 
 STR_STATION_VIEW_ACCEPTS_CARGO                                  :{BLACK}Aceptas: {WHITE}{CARGO_LIST}
+
 
 
 
@@ -1413,9 +1416,10 @@ STR_VEHICLE_COMMAND_STARTED                                     :{GREEN}Komencin
 
 
 
+
+
 STR_VEHICLE_DETAIL_TAB_CARGO                                    :{BLACK}Kargajo
 STR_VEHICLE_DETAIL_TAB_INFORMATION                              :{BLACK}Informo
-STR_VEHICLE_DETAIL_TAB_CAPACITIES                               :{BLACK}Kapacesi
 
 
 # Vehicle refit

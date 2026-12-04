@@ -31,6 +31,7 @@
 #include "../timer/timer.h"
 #include "../timer/timer_game_tick.h"
 #include "../timer/timer_game_calendar.h"
+#include "saveload_error.hpp"
 #include "saveload_internal.h"
 #include "oldloader.h"
 
@@ -655,13 +656,13 @@ static bool LoadOldOrder(LoadgameState &ls, int num)
 {
 	if (!LoadChunk(ls, nullptr, order_chunk)) return false;
 
-	OldOrderSaveLoadItem &o = AllocateOldOrder(num);
-	o.order.AssignOrder(UnpackOldOrder(_old_order));
+	auto &o = _old_order_saveload_pool.Allocate(num);
+	o.value.AssignOrder(UnpackOldOrder(_old_order));
 
-	if (!o.order.IsType(OT_NOTHING) && num > 0) {
+	if (!o.value.IsType(OT_NOTHING) && num > 0) {
 		/* Relink the orders to each other (in the orders for one vehicle are behind each other,
 		 * with an invalid order (OT_NOTHING) as indication that it is the last order */
-		OldOrderSaveLoadItem *prev = GetOldOrder(num + 1 - 1);
+		auto *prev = _old_order_saveload_pool.Get(num + 1 - 1);
 		if (prev != nullptr) prev->next = num + 1; // next is 1-based.
 	}
 
@@ -1384,7 +1385,7 @@ bool LoadOldVehicle(LoadgameState &ls, int num)
 
 		if (_cargo_count != 0 && CargoPacket::CanAllocateItem()) {
 			StationID source =    (_cargo_source == 0xFF) ? StationID::Invalid() : StationID{_cargo_source};
-			TileIndex source_xy = (source != StationID::Invalid()) ? Station::Get(source)->xy : (TileIndex)0;
+			TileIndex source_xy = (source != StationID::Invalid()) ? Station::Get(source)->xy : TileIndex{};
 			v->cargo.Append(CargoPacket::Create(_cargo_count, _cargo_periods, source, source_xy, 0));
 		}
 	}

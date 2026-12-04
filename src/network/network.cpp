@@ -9,8 +9,9 @@
 
 #include "../stdafx.h"
 
-#include "../strings_func.h"
 #include "../command_func.h"
+#include "../string_func.h"
+#include "../strings_func.h"
 #include "../timer/timer_game_tick.h"
 #include "../timer/timer_game_economy.h"
 #include "network_admin.h"
@@ -22,19 +23,14 @@
 #include "network_gamelist.h"
 #include "network_base.h"
 #include "network_coordinator.h"
-#include "core/udp.h"
 #include "core/host.h"
 #include "network_gui.h"
 #include "../console_func.h"
-#include "../3rdparty/md5/md5.h"
 #include "../core/random_func.hpp"
 #include "../window_func.h"
 #include "../company_func.h"
 #include "../company_base.h"
-#include "../landscape_type.h"
-#include "../rev.h"
 #include "../core/pool_func.hpp"
-#include "../gfx_func.h"
 #include "../error.h"
 #include "../misc_cmd.h"
 #include "../core/string_builder.hpp"
@@ -133,7 +129,7 @@ NetworkClientInfo::~NetworkClientInfo()
 bool NetworkClientInfo::CanJoinCompany(CompanyID company_id) const
 {
 	Company *c = Company::GetIfValid(company_id);
-	return c != nullptr && (c->allow_any || c->allow_list.Contains(this->public_key));
+	return c != nullptr && (c->allow_any || this->client_id == ClientID::Server || c->allow_list.Contains(this->public_key));
 }
 
 /**

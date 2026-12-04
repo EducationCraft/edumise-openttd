@@ -13,7 +13,6 @@
 #include "gui.h"
 #include "story_base.h"
 #include "core/geometry_func.hpp"
-#include "company_func.h"
 #include "command_func.h"
 #include "dropdown_type.h"
 #include "dropdown_func.h"
@@ -21,7 +20,6 @@
 #include "goal_base.h"
 #include "goal_gui.h"
 #include "viewport_func.h"
-#include "window_func.h"
 #include "company_base.h"
 #include "tilehighlight_func.h"
 #include "vehicle_base.h"
@@ -431,7 +429,6 @@ protected:
 					/* Width of floats leave too little for main content, push down */
 					main_y = std::max(main_y, left_y);
 					main_y = std::max(main_y, right_y);
-					left_width = right_width = 0;
 					left_offset = right_offset = 0;
 					/* Do not add element_dist here, to keep together elements which were supposed to float besides each other. */
 				}
@@ -540,7 +537,7 @@ protected:
 				break;
 
 			case StoryPageElementType::Location:
-				if (_ctrl_pressed) {
+				if (IsCtrlPressed()) {
 					ShowExtraViewportWindow((TileIndex)pe.referenced_id);
 				} else {
 					ScrollMainWindowToTile((TileIndex)pe.referenced_id);
@@ -703,7 +700,7 @@ public:
 		y_offset += line_height;
 
 		/* Title */
-		y_offset = DrawStringMultiLine(0, fr.right, y_offset, fr.bottom,
+		DrawStringMultiLine(0, fr.right, y_offset, fr.bottom,
 			GetString(STR_STORY_BOOK_TITLE, !page->title.empty() ? page->title.GetDecodedString() : this->selected_generic_title), TextColour::Black, {AlignmentH::Centre, AlignmentV::Top});
 
 		/* Page elements */

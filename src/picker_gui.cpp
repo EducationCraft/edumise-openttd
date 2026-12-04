@@ -15,17 +15,14 @@
 #include "hotkeys.h"
 #include "ini_type.h"
 #include "newgrf_badge.h"
-#include "newgrf_badge_config.h"
 #include "newgrf_badge_gui.h"
 #include "picker_gui.h"
 #include "querystring_gui.h"
-#include "settings_type.h"
 #include "sortlist_type.h"
 #include "sound_func.h"
-#include "sound_type.h"
 #include "string_func.h"
-#include "stringfilter_type.h"
 #include "strings_func.h"
+#include "textbuf_gui.h"
 #include "widget_type.h"
 #include "window_func.h"
 #include "window_gui.h"
@@ -456,7 +453,7 @@ void PickerWindow::OnClick(Point pt, WidgetID widget, int)
 			auto it = vscroll->GetScrolledItemFromWidget(this->classes, pt.y, this, WID_PW_CLASS_LIST);
 			if (it == this->classes.end()) return;
 
-			if (_ctrl_pressed) {
+			if (IsCtrlPressed()) {
 				/* If no collections yet exist, create the default collection. */
 				if (this->callbacks.saved.find(this->callbacks.sel_collection) == this->callbacks.saved.end()) {
 					for (int i = 0; i < this->callbacks.GetTypeCount(*it); i++) {
@@ -506,13 +503,13 @@ void PickerWindow::OnClick(Point pt, WidgetID widget, int)
 			break;
 
 		case WID_PW_SHRINK:
-			this->callbacks.preview_height = this->preview_height = _ctrl_pressed ? PREVIEW_HEIGHT : std::max(PREVIEW_HEIGHT, this->preview_height - STEP_PREVIEW_HEIGHT);
+			this->callbacks.preview_height = this->preview_height = IsCtrlPressed() ? PREVIEW_HEIGHT : std::max(PREVIEW_HEIGHT, this->preview_height - STEP_PREVIEW_HEIGHT);
 			this->InvalidateData({});
 			this->ReInit();
 			break;
 
 		case WID_PW_EXPAND:
-			this->callbacks.preview_height = this->preview_height = _ctrl_pressed ? MAX_PREVIEW_HEIGHT : std::min(MAX_PREVIEW_HEIGHT, this->preview_height + STEP_PREVIEW_HEIGHT);
+			this->callbacks.preview_height = this->preview_height = IsCtrlPressed() ? MAX_PREVIEW_HEIGHT : std::min(MAX_PREVIEW_HEIGHT, this->preview_height + STEP_PREVIEW_HEIGHT);
 			this->InvalidateData({});
 			this->ReInit();
 			break;
@@ -523,7 +520,7 @@ void PickerWindow::OnClick(Point pt, WidgetID widget, int)
 			assert(sel < (int)this->types.size());
 			const auto &item = this->types[sel];
 
-			if (_ctrl_pressed) {
+			if (IsCtrlPressed()) {
 				if (this->callbacks.saved.find(this->callbacks.sel_collection) == this->callbacks.saved.end()) {
 					this->callbacks.saved[""].emplace(item);
 					this->InvalidateData({PickerInvalidation::Collection, PickerInvalidation::Class});
