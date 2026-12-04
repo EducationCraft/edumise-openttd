@@ -31,6 +31,7 @@ const GAME_PORT = Number(env('GAME_PORT', '3979'));
 const ADMIN_PORT = Number(env('ADMIN_PORT', '3977'));
 const CLIENTS = Number(env('CLIENTS', '2'));
 /** "<cpu throttle>:<seconds>,..." walked in order, e.g. 1:600,2:300,4:300,6:300. */
+const HIDE_S = Number(env('HIDE_S', '20')); // phase rate 0: seconds the tab stays hidden
 const PHASES = env('PHASES', '1:600').split(',').map((p) => p.split(':').map(Number) as [number, number]);
 /** Clients 0..CONTROL-1 are never throttled: they tell a slow client from a server-side stall. */
 const CONTROL = Number(env('CONTROL', '0'));
@@ -191,6 +192,30 @@ async function main(): Promise<void> {
     const browser = await chromium.launch({ args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
     await page.addInitScript(probe);
+    // Phase rate 0 = hidden tab, modelled on what Chrome does to one: no requestAnimationFrame,
+    // setTimeout at most once a second, document.hidden and a visibilitychange event. (A real hidden
+    // tab cannot be had here: Playwright keeps every page visible.)
+    await page.addInitScript(() => {
+      const w = window as any;
+      const raf = window.requestAnimationFrame.bind(window);
+      const st = window.setTimeout.bind(window);
+      const held: FrameRequestCallback[] = [];
+      let lastFire = 0;
+      Object.defineProperty(document, 'hidden', { get: () => !!w.__rigHidden });
+      Object.defineProperty(document, 'visibilityState', { get: () => (w.__rigHidden ? 'hidden' : 'visible') });
+      w.__rigHide = (h: boolean) => {
+        w.__rigHidden = h;
+        document.dispatchEvent(new Event('visibilitychange'));
+        if (!h) held.splice(0).forEach((cb) => raf(cb));
+      };
+      window.requestAnimationFrame = (cb) => (w.__rigHidden ? (held.push(cb), 0) : raf(cb));
+      (window as any).setTimeout = (cb: any, ms = 0, ...a: any[]) => {
+        if (!w.__rigHidden) return st(cb, ms, ...a);
+        const due = Math.max(Date.now() + ms, lastFire + 1000);
+        lastFire = due;
+        return st(cb, due - Date.now(), ...a);
+      };
+    });
     page.on('console', (m) => /error|desync|abort/i.test(m.text()) && log('console', { name, text: m.text().slice(0, 300) }));
     page.on('crash', () => log('page-crash', { name }));
     const c: Client = { name, browser, page, cdp: await page.context().newCDPSession(page), busyMs: [] };
@@ -214,7 +239,11 @@ async function main(): Promise<void> {
   const rows: object[] = [];
   for (const [rate, seconds] of PHASES) {
     for (const [i, c] of clients.entries()) {
-      if (i >= CONTROL && !c.gone) await c.cdp.send('Emulation.setCPUThrottlingRate', { rate }).catch(() => undefined);
+      if (i >= CONTROL && !c.gone) await c.cdp.send('Emulation.setCPUThrottlingRate', { rate: rate || 1 }).catch(() => undefined);
+      if (rate === 0 && i >= CONTROL && !c.gone) {
+        await c.page.evaluate(() => (window as any).__rigHide(true));
+        setTimeout(() => void c.page.evaluate(() => (window as any).__rigHide(false)).catch(() => undefined), HIDE_S * 1000);
+      }
       c.busyMs = [];
     }
     log('phase', { rate, seconds, gameDate: await admin.rcon('getdate') });
