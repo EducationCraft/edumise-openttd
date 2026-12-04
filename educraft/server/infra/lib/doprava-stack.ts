@@ -131,7 +131,7 @@ export class DopravaStack extends Stack {
     const fn = new nodejs.NodejsFunction(this, 'TlsRenew', {
       functionName: 'edumise-doprava-tls-renew',
       entry: path.join(__dirname, '../lambda/renew-cert.ts'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       timeout: Duration.minutes(5),
       memorySize: 256,
       environment: { DOMAIN: DIRECT_DOMAIN, HOSTED_ZONE_ID, PARAM: TLS_PARAM },
