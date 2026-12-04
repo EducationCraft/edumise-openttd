@@ -5,7 +5,7 @@ server pro kazdou tridu (ECS Fargate), napojeny na diamantovou penezenku EduMise
 Vetev `educraft` = integracni vetev (zaklad pro PR).
 
 **Podrobna dokumentace (architektura, zivotni cyklus hry, ekonomika, reset sveta, deploy runbook,
-naklady) je v repu `EducationCraft/edumise-docs`** (lokalne `/devel/verca/educraft/edumise-docs`) —
+naklady) je v repu `EducationCraft/edumise-docs`** —
 pred vetsi zmenou ji precti tam. Zavazna specifikace penez a protokolu: `educraft-wallet/docs/CONTRACT.md`
 (rozhodnuti D1–D24, §4 GameScript, §5 patche serveru, §6 server). Zde jsou jen zamery a invarianty.
 

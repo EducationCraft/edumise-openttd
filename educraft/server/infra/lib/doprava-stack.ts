@@ -49,7 +49,7 @@ export class DopravaStack extends Stack {
   constructor(scope: Construct, id: string, props: DopravaProps) {
     super(scope, id, props);
     Tags.of(this).add('product', 'edumise-doprava');
-    Tags.of(this).add('owner', 'tomas.barin@gmail.com');
+    Tags.of(this).add('owner', 'educraft');
 
     const vpc = new ec2.Vpc(this, 'Vpc', {
       maxAzs: 2,
