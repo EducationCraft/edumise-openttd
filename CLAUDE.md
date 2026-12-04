@@ -7,7 +7,9 @@ Vetev `educraft` = integracni vetev (zaklad pro PR).
 **Podrobna dokumentace (architektura, zivotni cyklus hry, ekonomika, reset sveta, deploy runbook,
 naklady) je v repu `EducationCraft/edumise-docs`** —
 pred vetsi zmenou ji precti tam. Zavazna specifikace penez a protokolu: `educraft-wallet/docs/CONTRACT.md`
-(rozhodnuti D1–D24, §4 GameScript, §5 patche serveru, §6 server). Zde jsou jen zamery a invarianty.
+(rozhodnuti D1–D25, §4 GameScript, §5 patche serveru, §6 server). Zde jsou zamery, invarianty, prikazy a gotchas.
+`master` = cisty mirror upstream OpenTTD — nic vlastniho tam necommitovat; zdroj pravdy je tip `origin/educraft`
+(lokalni klony byvaji dny pozadu; build ze stareho HEAD = regres na produkci).
 
 ## Co se nesmi rozbit
 
@@ -56,52 +58,88 @@ pred vetsi zmenou ji precti tam. Zavazna specifikace penez a protokolu: `educraf
   zrusi vazby firem, **tymy zustanou**. Bridge pri dalsim bootu dostane `reset_pending`, presune
   `save/` + `snapshots/` do `/data/archive/<resetId>/` a restartuje task; nova mapa se adoptuje s `baseSeq`.
   Kazdy krok je idempotentni (crash = opakovani pri dalsim bootu).
-- **Cekani na dostupnost serveru** — wallet hlasi `running` uz po hello, ALB ale target zaradi o
-  ~10–20 s pozdeji (503). Brana proto sonduje WebSocket bez listku (`serverOdpovida`, max 60 s),
-  listek se nespotrebuje.
+- **Cekani na dostupnost serveru** — wallet hlasi `running` uz po hello, WSS (`<gameKey>.ottd-server…`, A zaznam TTL 60)
+  ale odpovi az o chvili pozdeji. Brana proto sonduje WebSocket bez listku (`serverOdpovida`, max 60 s),
+  listek se nespotrebuje. (Komentar v `brana.js` jeste mluvi o load balanceru — ALB je od 2026-10-24 pryc.)
 - **„Ukončit hru“** (spravce tridy) = `POST …/session {action:"stop"}`: server ulozi svet a vypne se;
   pristi spusteni pokracuje ze savu.
 - **Zivotnost serveru 2 h** — wallet `stopDeadline` (start a kazde „Prodloužit na 2 hodiny“ = ted + 2 h,
-  nesčítá se), ale nikdy pres tvrdy strop `start + 4 h` (`hardStopAt`; pak `409 session_max_reached`, server se vypne i s hraci a trida se musi spustit znovu); vypnuti hlida wallet job `session-deadline`, ne server. Bridge po `limit` (18 mesicu)
+  nesčítá se), ale nikdy pres tvrdy strop `start + 4 h` (`hardStopAt`; pak `409 session_max_reached`, server se vypne i s hraci a trida se musi spustit znovu); vypnuti hlida wallet job `session-deadline`, ne server. Bridge po `limit` (`SESSION_MONTHS`, od 2026-10-18 1200 mesicu = v ramci 4 h nedosazitelne)
   uz server NEzastavuje: hlasi `{action:"limit", resumeSeq}` (wallet stary resumeSeq ignoruje), polluje dal a 10 min / 1 min pred deadline pise
   varovani do chatu (`say`). „Pokračovat ve hře“ = wallet `resumeSeq` + 1 → bridge posle GS sid
-  `<sessionId>.r<resumeSeq>` (jiny sid = nove okno 18 mesicu; restart serveru okno zachova).
+  `<sessionId>.r<resumeSeq>` (jiny sid = nove okno; restart serveru okno zachova).
   Odpocet v brane/EduMise pocita `stopDeadline - serverNow` (hodiny walletu), ne hodiny PC.
+- **Velke mapy (4096², `edumise#11`)** — `openttd.cfg` `savegame_format = zlib:1` (lzma = ~12 s stall pri kazdem save/joinu,
+  klienti padali po 20 s); blokovy tile loop pro mapy >= 2048² (`src/landscape.cpp`, test `EduTileLoopBlocks`).
+  Bridge: 1 h bez klientu → rcon `pause` (nezavisle na pauze GS, ops cekaji), prvni klient → `unpause`;
+  `network.pause_on_join 1` nastavuje bridge pres rcon (ne v cfg — zmena cfg = novy SHA). Proxy loguje `client disconnected`
+  (`by`, `quietInS`, `bufferedB`). Brana obnovuje listek jen ve viditelne zalozce a po 403/404/409 prestane.
 - **Jmeno hrace** jde z listku do WASM pres `#n=` (`os/emscripten/pre.js`); prazdne jmeno hra odmitne.
 
 ## Kde co je
 
 | Cesta | Co |
 |---|---|
-| `educraft/README.md` | build webu, CSP, brana, deploy webu, **Upstream diff** |
-| `educraft/index.html`, `educraft/brana.js` | brana: refresh session, vyber tridy/role, listek, start/stop/reset hry, tymy (`PUT …/slots`) |
-| `educraft/build-web.sh` | WASM build (Docker + emscripten, OpenGFX v balicku) |
-| `educraft/server/README.md` | architektura serveru, SSM, odchylky od kontraktu |
-| `educraft/server/gateway/` | Node 20: WSS proxy (`proxy.ts`), admin port (`admin.ts`), bridge na wallet (`bridge.ts`) |
-| `educraft/server/infra/` | CDK: cluster `edumise-doprava`, EFS, ECR, service per `games.json`, TLS renewal Lambda (no ALB since 2026-10-24) |
-| `educraft/server/{Dockerfile,entrypoint.sh,openttd.cfg}` | dedikovany server; `ini_version` v cfg je nutny |
+| `educraft/README.md` | build webu, CSP, brana, deploy webu, **Upstream diff** (kazdy hunk) |
+| `educraft/index.html`, `educraft/brana.js` | brana: `POST api.educraft.cz/auth/refresh`, vyber tridy/role, listek, start/stop/reset, tymy (`PUT …/slots`) |
+| `os/emscripten/{pre.js,shell.html,openttd-shell.js}` | CSP-safe shell (zadny inline JS); `#w=` server tridy, `#p=1` most penezenky, `#n=` jmeno |
+| `educraft/server/` | `README.md` (architektura, SSM, odchylky od kontraktu), `Dockerfile`, `entrypoint.sh`, `openttd.cfg` (`ini_version` nutny), `build.sh` |
+| `educraft/server/gateway/src/` | Node 20 / TS: `proxy.ts` (WSS), `admin.ts`, `bridge.ts` (wallet, objekt `T` = casovani), `ssm.ts`, `dns.ts` (Route 53) |
+| `educraft/server/infra/` | CDK v2, stack `EdumiseDopravaStack`: service per `games.json`, EFS, ECR, Lambda `edumise-doprava-tls-renew`; bez ALB |
 | `educraft/server/gs_harness.py`, `game_client.py`, `it/` | integracni testy GS + serveru |
-| `bin/game/edumise_dane/` | GameScript: `main.nut` (dane), `wallet.nut` (protokol penezenky), `info.nut` (settings) |
-| `src/network/network_edu.*`, `src/tests/test_edu_wallet.cpp` | C++ patche A3/A5 a jejich testy |
+| `bin/game/edumise_dane/` | GameScript: `main.nut` (dane), `wallet.nut` (protokol), `info.nut` (settings); do WASM pres `--preload-file bin/game` |
+| `src/network/network_edu.*`, `src/edu_wallet_gui.*`, `src/tests/test_edu_*.cpp`, `test_tile_loop_blocks.cpp` | C++ patche a jejich testy |
 
-## Testy
+Node 20 je zamerna odchylka od root Node 24: gateway `Dockerfile` `node:20-slim`, CI, Lambda `edumise-doprava-tls-renew` = `nodejs20.x`.
+
+## Prikazy
 
 ```bash
+./educraft/build-web.sh                       # WASM → build/openttd.{html,js,wasm,data}, Docker+emsdk, ~15 min cold
+./educraft/server/build.sh                    # image edumise-doprava-{server,gateway}:<git SHA>
+cmake -S . -B build-dedicated -DOPTION_DEDICATED=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build-dedicated -j"$(nproc)" --target openttd openttd_test
+build-dedicated/openttd_test "Edu*,LOAN*"     # C++ testy patchu
+python3 educraft/server/gs_harness.py         # GS + server, ~5 min (--slow ~20 min); potrebuje build-dedicated/openttd + OpenGFX
+TAG=<sha> ./educraft/server/it/run.sh         # IT proti realnemu serveru (Docker, Linux)
 cd educraft/server/gateway && ./node_modules/.bin/vitest run && ./node_modules/.bin/tsc --noEmit
-cd educraft/server/infra && ./node_modules/.bin/vitest run
-cmake --build build-dedicated -j"$(nproc)" --target openttd openttd_test && build-dedicated/openttd_test "Edu*,LOAN*"
-python3 educraft/server/gs_harness.py          # potrebuje build-dedicated/openttd + OpenGFX, ~5 min (--slow ~20 min)
+cd educraft/server/infra   && ./node_modules/.bin/vitest run && ./node_modules/.bin/tsc --noEmit
 ```
 
-Binarky volat primo, NIKDY `npm run` / `npm test`.
+Node binarky volat primo, NIKDY `npm run` / `npm test`. CI: jen `.github/workflows/ci.yml` „EduCraft tests“
+(gateway + infra, push/PR na `educraft`); ostatni workflows jsou upstream.
 
 ## Deploy
 
-- Runbook: `EducationCraft/edumise-docs` + `educraft/README.md` (web) a `educraft/server/README.md` (server).
-- Deploy serveru restartuje bezici tridni servery → nasazovat MIMO vyuku. Web a server vzdy ze stejneho SHA.
+- Runbook: `EducationCraft/edumise-docs` `docs/deploy.md` (vc. aktualne nasazeneho SHA) + `educraft/README.md` (web) a `educraft/server/README.md` (server).
+- **Web z plneho `git clone` tipu `origin/educraft`, ne z worktree** (Docker mountuje jen koren repa, `.git` worktree ukazuje
+  mimo → klient bez revize, k serveru se nepripoji). Root pravidlo „cisty worktree `origin/main`“ tu neplati.
+- Web (odchylka od root `s3 sync`): po souborech `aws s3 cp` do bucketu `ottd.edumise.educraft.cz` — `build/openttd.*`,
+  `educraft/index.html`, `educraft/brana.js` **a `os/emscripten/openttd-shell.js`** (v README chybi), vse `--cache-control no-cache`
+  s explicitnim `--content-type`; pak invalidace CloudFront `E14AEJ36SUV76M` `/*`.
+- Server: `cd educraft/server/infra && ./node_modules/.bin/cdk diff -c imageTag=<sha> -c adminPublicKey=<hex> -c walletClientId=<id>`
+  (pak `deploy`; `walletBase` default v `cdk.json`, `certificateArn` uz nebrat). `-c` hodnoty se nikde neukladaji → vycist z bezici
+  task definition (`ADMIN_AUTHORIZED_KEY`, `WALLET_CLIENT_ID`). Vzdy nejdriv `cdk diff` (ma to byt jen imageTag).
+- Klient (WASM) a server image VZDY ze stejneho SHA; kazda zmena `openttd.cfg` / C++ = rebuild obou.
 
-## Komunikace
+## Gotchas
 
-- GitHub (issues, PR, commity) anglicky; UI texty cesky.
-- Castky v UI, dokumentaci i komunikaci uvadet v Kc (libry × 41), ne v librach; libry jen u internich konstant v kodu.
-- Commity bez zminky o Claude/AI a bez `Co-Authored-By`.
+- **`games.json` musi obsahovat VSECHNY zive sluzby** pred `cdk deploy` (porovnat s `aws ecs list-services --cluster edumise-doprava`).
+  Chybejici gameKey = CDK smaze service tridy (+ access point; EFS `RETAIN`, data zustanou) → trida nejde spustit.
+- **`cdk deploy` s novym `imageTag` zastavi vsechny bezici tridy** (odpoji zaky) — mimo vyuku; setrnejsi je per-service
+  `register-task-definition` (oba kontejnery) + `update-service --task-definition`.
+- **Nikdy restart tridniho serveru mimo wallet** (`force-new-deployment`): session visi na `starting`, alarmy
+  `edumise-doprava-hello-outside-session` / `session-stuck`. Start/stop jen pres branu / wallet.
+- **GameScript**: pri zvyseni `GetVersion()` v `info.nut` (ted 5) nechat `MinVersionToLoad()` = 1 (`Load()` snese chybejici klice);
+  jinak OpenTTD zahodi data GS ze savu vsech trid (incident 2026-10-17).
+- Origin `https://ottd.edumise.educraft.cz` musi zustat v `CorsHelper.ALLOWED_ORIGINS` (`rustometr-backend/public`) + CORS
+  API Gateway `hyesstf4ek` a v `ALLOWED_ORIGINS` walletu.
+- `tls/bundle` v SSM pise jen Lambda `edumise-doprava-tls-renew`.
+- Upstream soubory (README, COMPILING, CONTRIBUTING, CODINGSTYLE, changelog, `docs/`) needitovat; EduCraft dokumentace patri do `educraft/`.
+- Castky v UI, dokumentaci i komunikaci v Kc (libry × 41), libry jen u internich konstant v kodu.
+- Overovani joinu/dropu: headless rig nebo normalni zalozka, ne tab ovladany Chrome rozsirenim (falesne „client too slow“).
+
+## Souvisejici
+
+- `EducationCraft/edumise-docs`, `EducationCraft/educraft-wallet` (`/wallet/*` pro branu a bridge), `edumetr-tests/fe-cases/tests/doprava/` (E2E proti live brane).
+- Upstream API pro GameScript: `src/script/api/*.hpp`.
