@@ -34,8 +34,8 @@ export const T = {
 } as const;
 /** Chat warnings before the wallet's stopDeadline (the deadline job then stops the server). */
 const WARN = [
-  { ms: 60_000, text: 'Server se za 1 minutu uloží a vypne. Učitel může hru prodloužit.' },
-  { ms: 10 * 60_000, text: 'Server se za 10 minut uloží a vypne. Učitel může hru prodloužit.' },
+  { ms: 60_000, text: 'Server se za 1 minutu uloží a vypne. Prodloužit ho může jen učitel; potom ho jde zapnout znovu.' },
+  { ms: 10 * 60_000, text: 'Server se za 10 minut uloží a vypne. Prodloužit ho může jen učitel; potom ho jde zapnout znovu.' },
 ];
 export const WINDOW = 16;
 const MAX_COMPANIES = 15;

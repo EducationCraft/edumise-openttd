@@ -17,6 +17,57 @@
   var tridyEl   = document.getElementById('tridy');
   var hraEl     = document.getElementById('hra');
 
+  // Jazyk UI: cookie educraft_lang (nastavuji ji ostatni appky na .educraft.cz), jinak cs; nikdy navigator.language.
+  var LANG = (/(?:^|;\s*)educraft_lang=(cs|en|es|sk|de)(?:;|$)/.exec(document.cookie || '') || [])[1] || 'cs';
+
+  // Texty na ceste zaka a nove texty ucitele (D26). cs = zdroj; nazev produktu „Doprava“ se nepreklada.
+  // ponytail: ostatni ucitelske texty jsou zatim cesky natvrdo, presun sem je samostatny ukol.
+  var T = {
+    moment: { cs: 'Moment…', en: 'One moment…', es: 'Un momento…', sk: 'Moment…', de: 'Moment…' },
+    looking: { cs: 'Hledám hodiny Dopravy.', en: 'Looking for Doprava lessons.', es: 'Buscando clases de Doprava.', sk: 'Hľadám hodiny Dopravy.', de: 'Ich suche Doprava-Stunden.' },
+    netTitle: { cs: 'Chyba spojení', en: 'Connection error', es: 'Error de conexión', sk: 'Chyba spojenia', de: 'Verbindungsfehler' },
+    netMsg: { cs: 'Nepodařilo se spojit se serverem.', en: 'Could not reach the server.', es: 'No se pudo conectar con el servidor.', sk: 'Nepodarilo sa spojiť so serverom.', de: 'Verbindung zum Server fehlgeschlagen.' },
+    pickMsg: { cs: 'Vyber hodinu.', en: 'Choose a lesson.', es: 'Elige una clase.', sk: 'Vyber hodinu.', de: 'Wähle eine Stunde.' },
+    playBtn: { cs: 'Hrát – {cls}', en: 'Play – {cls}', es: 'Jugar – {cls}', sk: 'Hrať – {cls}', de: 'Spielen – {cls}' },
+    watchBtn: { cs: 'Dívat se – {cls}', en: 'Watch – {cls}', es: 'Mirar – {cls}', sk: 'Pozerať sa – {cls}', de: 'Zuschauen – {cls}' },
+    noLessonTitle: { cs: 'Hodina Dopravy teď neběží.', en: 'No Doprava lesson is running right now.', es: 'Ahora no hay ninguna clase de Doprava en marcha.', sk: 'Hodina Dopravy teraz nebeží.', de: 'Gerade läuft keine Doprava-Stunde.' },
+    waitTeacherAuto: { cs: 'Počkej, až ji učitel spustí – připojím tě sám.', en: 'Wait until your teacher starts it – I will connect you automatically.', es: 'Espera a que tu docente la inicie: te conecto automáticamente.', sk: 'Počkaj, kým ju učiteľ spustí – pripojím ťa sám.', de: 'Warte, bis deine Lehrkraft sie startet – ich verbinde dich automatisch.' },
+    waitTeacher: { cs: 'Počkej, až ji učitel spustí.', en: 'Wait until your teacher starts it.', es: 'Espera a que tu docente la inicie.', sk: 'Počkaj, kým ju učiteľ spustí.', de: 'Warte, bis deine Lehrkraft sie startet.' },
+    connTitle: { cs: 'Připojuji…', en: 'Connecting…', es: 'Conectando…', sk: 'Pripájam…', de: 'Verbinde…' },
+    connMsg: { cs: 'Čekám, až server odpoví.', en: 'Waiting for the server to answer.', es: 'Esperando la respuesta del servidor.', sk: 'Čakám, kým server odpovie.', de: 'Ich warte auf die Antwort des Servers.' },
+    notPilotTitle: { cs: 'Nejsi v pilotu Dopravy.', en: 'You are not in the Doprava pilot.', es: 'No estás en el piloto de Doprava.', sk: 'Nie si v pilote Dopravy.', de: 'Du bist nicht im Doprava-Pilotprojekt.' },
+    notPilotMsg: { cs: 'Požádej učitele o přiřazení do hry.', en: 'Ask your teacher to add you to the game.', es: 'Pide a tu docente que te añada al juego.', sk: 'Požiadaj učiteľa o priradenie do hry.', de: 'Bitte deine Lehrkraft, dich ins Spiel aufzunehmen.' },
+    noAccessTitle: { cs: 'Do této třídy nemáte přístup.', en: 'You do not have access to this class.', es: 'No tiene acceso a esta clase.', sk: 'Do tejto triedy nemáte prístup.', de: 'Sie haben keinen Zugriff auf diese Klasse.' },
+    noAccessMsg: { cs: 'Vyberte jinou třídu.', en: 'Choose another class.', es: 'Elija otra clase.', sk: 'Vyberte inú triedu.', de: 'Wählen Sie eine andere Klasse.' },
+    notFoundTitle: { cs: 'Třída nebo žák nenalezen.', en: 'Class or pupil not found.', es: 'No se encontró la clase o el alumno.', sk: 'Trieda alebo žiak sa nenašli.', de: 'Klasse oder Schüler nicht gefunden.' },
+    notFoundMsg: { cs: 'Hodina možná právě skončila.', en: 'The lesson may have just ended.', es: 'Puede que la clase acabe de terminar.', sk: 'Hodina sa možno práve skončila.', de: 'Die Stunde ist vielleicht gerade zu Ende gegangen.' },
+    cantPlayTitle: { cs: 'Hru teď nejde spustit.', en: 'The game cannot be started right now.', es: 'Ahora no se puede iniciar el juego.', sk: 'Hru teraz nemožno spustiť.', de: 'Das Spiel lässt sich gerade nicht starten.' },
+    tryLater: { cs: 'Zkus to prosím za chvíli znovu.', en: 'Please try again in a moment.', es: 'Inténtalo de nuevo dentro de un momento.', sk: 'Skús to, prosím, o chvíľu znova.', de: 'Bitte versuche es gleich noch einmal.' },
+    progress: { cs: '{n} s z obvyklých ~{m} s', en: '{n} s of the usual ~{m} s', es: '{n} s de los ~{m} s habituales', sk: '{n} s z obvyklých ~{m} s', de: '{n} s von üblichen ~{m} s' },
+    worldOffTitle: { cs: 'Svět tvé třídy teď neběží.', en: "Your class's world is not running right now.", es: 'El mundo de tu clase no está en marcha ahora.', sk: 'Svet tvojej triedy teraz nebeží.', de: 'Die Welt deiner Klasse läuft gerade nicht.' },
+    worldOffMsg: { cs: 'Zapni si ho – poběží 2 hodiny, pak se sám uloží a vypne.', en: 'Start it yourself – it runs for 2 hours, then saves and switches off on its own.', es: 'Enciéndelo tú: funciona 2 horas y luego se guarda y se apaga solo.', sk: 'Zapni si ho – pobeží 2 hodiny, potom sa sám uloží a vypne.', de: 'Schalte sie selbst ein – sie läuft 2 Stunden, speichert dann und schaltet sich von selbst aus.' },
+    startBtn: { cs: 'Zapnout svět na 2 hodiny', en: 'Start the world for 2 hours', es: 'Encender el mundo 2 horas', sk: 'Zapnúť svet na 2 hodiny', de: 'Welt für 2 Stunden einschalten' },
+    startBtnOwn: { cs: 'Zapnout svět své třídy', en: "Start my class's world", es: 'Encender el mundo de mi clase', sk: 'Zapnúť svet svojej triedy', de: 'Welt meiner Klasse einschalten' },
+    bootTitle: { cs: 'Zapínám svět…', en: 'Starting the world…', es: 'Encendiendo el mundo…', sk: 'Zapínam svet…', de: 'Die Welt wird eingeschaltet…' },
+    bootMsg: { cs: 'Načítá se uložený svět. Připojím tě, jakmile poběží.', en: 'Loading the saved world. I will connect you as soon as it runs.', es: 'Se está cargando el mundo guardado. Te conecto en cuanto funcione.', sk: 'Načítava sa uložený svet. Pripojím ťa, hneď ako pobeží.', de: 'Die gespeicherte Welt wird geladen. Ich verbinde dich, sobald sie läuft.' },
+    savingTitle: { cs: 'Svět se právě ukládá.', en: 'The world is being saved right now.', es: 'El mundo se está guardando.', sk: 'Svet sa práve ukladá.', de: 'Die Welt wird gerade gespeichert.' },
+    savingMsg: { cs: 'Za chvilku ho půjde zapnout znovu.', en: 'You can start it again in a moment.', es: 'Dentro de un momento podrás encenderlo otra vez.', sk: 'O chvíľu ho pôjde zapnúť znova.', de: 'Gleich kannst du sie wieder einschalten.' },
+    failTitle: { cs: 'Svět teď nejde zapnout.', en: 'The world cannot be started right now.', es: 'Ahora no se puede encender el mundo.', sk: 'Svet sa teraz nedá zapnúť.', de: 'Die Welt lässt sich gerade nicht einschalten.' },
+    retry: { cs: 'Zkusit znovu', en: 'Try again', es: 'Intentar de nuevo', sk: 'Skúsiť znova', de: 'Noch einmal versuchen' },
+    blockTeacher: { cs: 'Teď ho může zapnout jen učitel. Až poběží, připojím tě sám.', en: 'Right now only your teacher can start it. I will connect you once it runs.', es: 'Ahora solo puede encenderlo tu docente. Te conecto en cuanto funcione.', sk: 'Teraz ho môže zapnúť iba učiteľ. Keď pobeží, pripojím ťa sám.', de: 'Im Moment kann nur deine Lehrkraft sie einschalten. Ich verbinde dich, sobald sie läuft.' },
+    blockHours: { cs: 'Večer a v noci svět zapnout nejde. Zkus to přes den.', en: 'The world cannot be started in the evening or at night. Try during the day.', es: 'Por la tarde-noche y de noche no se puede encender el mundo. Inténtalo durante el día.', sk: 'Večer a v noci sa svet zapnúť nedá. Skús to cez deň.', de: 'Abends und nachts lässt sich die Welt nicht einschalten. Versuche es tagsüber.' },
+    blockLimit: { cs: 'Dnes už třída svá zapnutí vyčerpala. Zkus to zítra.', en: "Your class has used up today's starts. Try again tomorrow.", es: 'Tu clase ya ha usado los encendidos de hoy. Inténtalo mañana.', sk: 'Dnes už trieda svoje zapnutia vyčerpala. Skús to zajtra.', de: 'Deine Klasse hat die Starts für heute aufgebraucht. Versuche es morgen.' },
+    blockNoTeam: { cs: 'Nejsi v žádném týmu – požádej učitele o zařazení.', en: 'You are not in any team – ask your teacher to add you.', es: 'No estás en ningún equipo: pide a tu docente que te añada.', sk: 'Nie si v žiadnom tíme – požiadaj učiteľa o zaradenie.', de: 'Du bist in keinem Team – bitte deine Lehrkraft, dich einzuteilen.' },
+    lockBtn: { cs: 'Zakázat žákům zapínání světa – {cls}', en: 'Stop pupils from starting the world – {cls}', es: 'Impedir que el alumnado encienda el mundo – {cls}', sk: 'Zakázať žiakom zapínanie sveta – {cls}', de: 'Schülern das Einschalten der Welt verbieten – {cls}' },
+    unlockBtn: { cs: 'Povolit žákům zapínání světa – {cls}', en: 'Let pupils start the world – {cls}', es: 'Permitir que el alumnado encienda el mundo – {cls}', sk: 'Povoliť žiakom zapínanie sveta – {cls}', de: 'Schülern das Einschalten der Welt erlauben – {cls}' },
+    stopLockBtn: { cs: 'Ukončit a zakázat žákům zapínání', en: 'End and stop pupils from starting it', es: 'Terminar e impedir que el alumnado lo encienda', sk: 'Ukončiť a zakázať žiakom zapínanie', de: 'Beenden und Schülern das Einschalten verbieten' },
+    lockFail: { cs: 'Nastavení se nepodařilo změnit.', en: 'The setting could not be changed.', es: 'No se pudo cambiar el ajuste.', sk: 'Nastavenie sa nepodarilo zmeniť.', de: 'Die Einstellung konnte nicht geändert werden.' }
+  };
+
+  function t(klic, p) {
+    return T[klic][LANG].replace(/\{(\w+)\}/g, function (_, k) { return p[k]; });
+  }
+
   var idToken = null;
   var jeSuperadmin = false;
   var jeZak = false;
@@ -54,7 +105,11 @@
       credentials: 'include',
       body: '{}'
     });
-    if (!odpoved.ok) throw new Error('refresh ' + odpoved.status);
+    if (!odpoved.ok) {
+      var e = new Error('refresh ' + odpoved.status);
+      e.odhlasen = odpoved.status === 401; // session cookie chybi nebo vyprsela
+      throw e;
+    }
     var data = await odpoved.json();
     idToken = data.idToken || null;
     return idToken;
@@ -86,12 +141,14 @@
 
   // Spolecna hra: ramecek se pripoji na listek z hashe, dalsi listky dostava zpravou.
   // Jmeno hrace z listku (contract §3.2), jinak vychozi; prazdne jmeno hra odmitne.
+  var obnova = null; // jedina smycka obnovy listku: jen ta od aktualni hry smi zaka vratit do brany
   function hrajSListkem(ziskejListek, prvni, jmeno) {
     // p=1: hra ukaze okno penezenky (vklad diamantu), jen zakovi ve vlastni tride (divak cizi tridy ne, D19).
     hraZaka = jeZak && prvni.role === 'pupil';
     spust('#w=' + encodeURIComponent(prvni.url) + '&n=' + encodeURIComponent(prvni.playerName || jmeno) + (hraZaka ? '&p=1' : ''));
     // Skryta zalozka listek nepotrebuje; 403/404/409 = hodina skoncila nebo pristup zmizel, dalsi pokusy jsou zbytecne.
-    var obnova = setInterval(async function () {
+    clearInterval(obnova);
+    obnova = setInterval(async function () {
       if (document.hidden) return;
       try {
         var r = await ziskejListek();
@@ -99,7 +156,9 @@
           hraEl.contentWindow.postMessage({ t: 'edumise-ticket', url: r.data.url }, location.origin);
         } else if (r.status === 403 || r.status === 404 || r.status === 409) {
           clearInterval(obnova);
-          oznam('Hodina skončila.', 'Pro další hru načti stránku znovu.');
+          // Zak se vrati do brany (svet se uklada, pak ho jde zapnout znovu); ucitel si stranku nacte sam.
+          if (jeZak) { document.body.classList.remove('hraje'); hraEl.src = 'about:blank'; zak(); }
+          else oznam('Hodina skončila.', 'Pro další hru načti stránku znovu.');
         }
       } catch (e) { /* dalsi pokus za 90 s */ }
     }, OBNOVA_LISTKU_MS);
@@ -217,8 +276,13 @@
   // Zak ceka na ucitele: kazdych 10 s znovu, pripoji se sam, jakmile hodina bezi.
   function cekejNaHodinu(znovu) {
     zastavPrubeh();
-    oznam('Hodina Dopravy teď neběží.', znovu ? 'Počkej, až ji učitel spustí – připojím tě sám.' : 'Počkej, až ji učitel spustí.');
-    if (znovu) setTimeout(znovu, 10 * 1000);
+    oznam(t('noLessonTitle'), t(znovu ? 'waitTeacherAuto' : 'waitTeacher'));
+    if (znovu) poChvili(znovu);
+  }
+
+  // Skryta zalozka se penezenky nepta; casovac bezi dal, po navratu se dotaz do 10 s obnovi.
+  function poChvili(akce) {
+    setTimeout(function () { if (document.hidden) poChvili(akce); else akce(); }, CEKANI_ZAK_MS);
   }
 
   async function vstup(ziskejListek, jmeno, znovu) {
@@ -226,47 +290,151 @@
     try {
       r = await ziskejListek();
     } catch (e) {
-      oznam('Chyba spojení', 'Nepodařilo se spojit se serverem.');
-      return;
+      r = { status: 0 };
     }
     if (r.status === 200) {
-      if (!prubehEl) oznam('Připojuji…', 'Čekám, až server odpoví.');
+      if (!prubehEl) oznam(t('connTitle'), t('connMsg'));
       await serverOdpovida(r.data.url);
       hrajSListkem(ziskejListek, r.data, jmeno);
       return;
     }
     if (r.error === 'no_session') { cekejNaHodinu(znovu); return; }
-    if (r.error === 'wallet_not_found') { oznam('Nejsi v pilotu Dopravy.', 'Požádej učitele o přiřazení do hry.'); return; }
-    if (r.status === 403) { oznam('Do této třídy nemáte přístup.', 'Vyberte jinou třídu.'); return; }
-    if (r.status === 404) { oznam('Třída nebo žák nenalezen.', 'Hodina možná právě skončila.'); return; }
-    oznam('Hru teď nejde spustit.', 'Zkus to prosím za chvíli znovu.');
+    // Konecna chyba: ukazatel startu nesmi tikat dal a zak dostane cestu zpet do zak() (svet muze bezet).
+    zastavPrubeh();
+    if (r.status === 0) oznam(t('netTitle'), t('netMsg'));
+    else if (r.error === 'wallet_not_found') oznam(t('notPilotTitle'), t('notPilotMsg'));
+    else if (r.status === 403) oznam(t('noAccessTitle'), t('noAccessMsg'));
+    else if (r.status === 404) oznam(t('notFoundTitle'), t('notFoundMsg'));
+    else oznam(t('cantPlayTitle'), t('tryLater'));
+    if (jeZak) { vycisti(); tridyEl.appendChild(tlacitko(t('retry'), function () { zak(); })); }
   }
 
+  // Kolo dotazu zaka: kazde volani zak() a spustSvet() ho zvysi; odpoved nebo casovac starsiho kola se zahodi.
+  var kolo = 0;
+  var CEKANI_ZAK_MS = 10 * 1000;
+  var cekaOd = 0; // kdy se objevil ukazatel startu (plati, dokud je videt)
+
+  function zaChvili(k) {
+    poChvili(function () { if (k === kolo) zak(true); });
+  }
+
+  // Bez deep linku se po no_session vraci do zak(): hodina skoncila, zak ma videt svet sve tridy.
   function zakVeTride(classId) {
-    return vstup(function () { return penezenka('POST', '/me/game-ticket', { classId: classId }); }, 'Hráč',
-      function () { zakVeTride(classId); });
+    var k = kolo;
+    return vstup(function () { return penezenka('POST', '/me/game-ticket', { classId: classId }); }, 'Hráč', function () {
+      if (k !== kolo) return;
+      if (odkazZHashe().c) zakVeTride(classId); else zak(true);
+    });
+  }
+
+  function obrazovkaStartu() {
+    oznam(t('bootTitle'), t('bootMsg'));
+    if (!prubehEl) { ukazPrubeh(START_MS); cekaOd = Date.now(); }
+  }
+
+  function nejdeZapnout() {
+    zastavPrubeh();
+    oznam(t('failTitle'), t('tryLater'));
+    vycisti();
+    tridyEl.appendChild(tlacitko(t('retry'), function () { zak(); }));
+  }
+
+  var BLOKACE = { teacher: 'blockTeacher', hours: 'blockHours', limit: 'blockLimit', no_team: 'blockNoTeam' };
+
+  // Svet vlastni tridy nebezi (D26): zak si ho zapne sam, pokud to penezenka nezakazuje (startBlocked).
+  // Dotaz bezi dal, takze start ucitelem nebo spoluzakem zaka pripoji sam.
+  function mujSvet(moje, k) {
+    zastavPrubeh();
+    var text = t(moje.startBlocked ? BLOKACE[moje.startBlocked] || 'blockTeacher' : 'worldOffMsg');
+    // Beze zmeny neprekreslovat: tlacitko by kazdych 10 s ztratilo fokus.
+    if (titulekEl.textContent !== t('worldOffTitle') || zpravaEl.textContent !== text) {
+      oznam(t('worldOffTitle'), text);
+      vycisti();
+      if (!moje.startBlocked) tridyEl.appendChild(tlacitko(t('startBtn'), spustSvet));
+    }
+    zaChvili(k);
+  }
+
+  // POST /me/session {action:"start"}: trida jen z tokenu, vzdy 2 hodiny. Ukazatel hned (tlacitko zmizi, zadny dvojklik).
+  // invalid_state = uz bezi nebo se jeste uklada, pupil_start_blocked = duvod prijde v ownClass; oboji doresi zak().
+  async function spustSvet() {
+    kolo++;
+    obrazovkaStartu();
+    var r = await penezenka('POST', '/me/session', { action: 'start', requestId: crypto.randomUUID() })
+      .catch(function () { return { status: 0 }; });
+    if (r.status === 200 || r.error === 'invalid_state' || r.error === 'pupil_start_blocked') zak(true);
+    else nejdeZapnout();
   }
 
   // D19: zak hraje jen ve sve tride, ostatni bezici tridy skoly sleduje.
+  // Jediny stavovy automat zaka; ownClass (svet vlastni tridy) stara penezenka nevraci → chovani jako driv.
   async function zak(tiche) {
-    if (!tiche) oznam('Moment…', 'Hledám hodiny Dopravy.');
+    var k = ++kolo;
+    if (!tiche) oznam(t('moment'), t('looking'));
     var odkaz = odkazZHashe();
     if (odkaz.c) { zakVeTride(odkaz.c); return; }
-    var r;
-    try {
-      r = await penezenka('GET', '/me/sessions');
-    } catch (e) {
-      oznam('Chyba spojení', 'Nepodařilo se spojit se serverem.');
+    var r = await penezenka('GET', '/me/sessions').catch(function (e) { return { status: e && e.odhlasen ? 401 : 0 }; });
+    if (k !== kolo) return;
+    // Prihlaseni vyprselo: dalsi dotazy by jen kazdych 10 s volaly /auth/refresh. Konec smycky, odkaz na prihlaseni.
+    if (r.status === 401) { zastavPrubeh(); vycisti(); odmitni(null); return; }
+    var vyprselo = prubehEl && Date.now() - cekaOd > CEKANI_MAX_MS;
+    // Tichy dotaz selhal: obrazovka zustava, dalsi pokus za 10 s.
+    if (tiche && r.status !== 200) { if (vyprselo) nejdeZapnout(); else zaChvili(k); return; }
+    if (r.status === 0) { oznam(t('netTitle'), t('netMsg')); return; }
+    var data = (r.status === 200 && r.data) || {};
+    var hodiny = data.sessions || [];
+    var moje = data.ownClass || null;
+    var stav = moje && moje.session;
+    if (stav === 'starting') {
+      if (vyprselo) { nejdeZapnout(); return; }
+      obrazovkaStartu();
+      zaChvili(k);
       return;
     }
-    var hodiny = (r.status === 200 && r.data.sessions) || [];
-    if (!hodiny.length) { cekejNaHodinu(function () { zak(true); }); return; }
-    if (hodiny.length === 1 && hodiny[0].own) { zakVeTride(hodiny[0].classId); return; }
-    oznam('Doprava', 'Vyber hodinu.');
-    vycisti();
-    hodiny.forEach(function (h) {
-      tridyEl.appendChild(tlacitko((h.own ? 'Hrát – ' : 'Dívat se – ') + h.className, function () { zakVeTride(h.classId); }));
+    if (!hodiny.length && stav === 'stopping') {
+      zastavPrubeh();
+      oznam(t('savingTitle'), t('savingMsg'));
+      vycisti();
+      zaChvili(k);
+      return;
+    }
+    if (!hodiny.length && stav === 'stopped') { mujSvet(moje, k); return; }
+    if (!hodiny.length) {
+      tridyEl.replaceChildren();
+      cekejNaHodinu(function () { if (k === kolo) zak(true); });
+      return;
+    }
+    var vlastni = hodiny.filter(function (h) { return h.own; })[0];
+    // Ukazatel startu = zak ceka na svuj svet: pripojit ho i kdyz bezi dalsi trida skoly (jinak by skoncil u vyberu).
+    if (vlastni && (hodiny.length === 1 || prubehEl)) {
+      // Tlacitko „Zapnout“ uz neni k nicemu; ukazatel startu zustava do pripojeni.
+      if (!prubehEl) tridyEl.replaceChildren();
+      zakVeTride(vlastni.classId);
+      return;
+    }
+    zastavPrubeh();
+    var uklada = stav === 'stopping';
+    var titulek = uklada ? t('savingTitle') : 'Doprava';
+    var text = t(uklada ? 'savingMsg' : 'pickMsg');
+    // kolo++ pri vstupu do tridy: dotaz nize nesmi bezet pod hrou. Tlacitka se behem pripojovani vypnou (zadny druhy vstup).
+    var volby = hodiny.map(function (h) {
+      return [t(h.own ? 'playBtn' : 'watchBtn', { cls: h.className }), function () {
+        kolo++;
+        Array.prototype.forEach.call(tridyEl.children, function (b) { b.disabled = true; });
+        zakVeTride(h.classId);
+      }];
     });
+    if (stav === 'stopped' && !moje.startBlocked) volby.unshift([t('startBtnOwn'), spustSvet]);
+    var popisky = volby.map(function (v) { return v[0]; }).join('\n');
+    var videt = Array.prototype.map.call(tridyEl.children, function (b) { return b.textContent; }).join('\n');
+    // Beze zmeny neprekreslovat (fokus), stejne jako mujSvet.
+    if (titulekEl.textContent !== titulek || zpravaEl.textContent !== text || videt !== popisky) {
+      oznam(titulek, text);
+      vycisti();
+      volby.forEach(function (v) { tridyEl.appendChild(tlacitko(v[0], v[1])); });
+    }
+    // Vlastni svet nebezi, jina trida ano: ptat se dal, jinak by se po skonceni hodiny tlacitko „Zapnout“ uz neobjevilo.
+    if (moje && BEZI.indexOf(stav) === -1) zaChvili(k);
   }
 
   function tlacitko(text, akce) {
@@ -331,9 +499,9 @@
     tridyEl.replaceChildren(box);
     tridyEl.hidden = false;
     var tik = function () {
-      var t = Date.now() - start;
-      bar.value = t < odhadMs ? 90 * t / odhadMs : 90 + 9 * (1 - Math.exp(-(t - odhadMs) / odhadMs));
-      text.textContent = Math.round(t / 1000) + ' s z obvyklých ~' + Math.round(odhadMs / 1000) + ' s';
+      var ms = Date.now() - start;
+      bar.value = ms < odhadMs ? 90 * ms / odhadMs : 90 + 9 * (1 - Math.exp(-(ms - odhadMs) / odhadMs));
+      text.textContent = t('progress', { n: Math.round(ms / 1000), m: Math.round(odhadMs / 1000) });
     };
     tik();
     prubehEl = { box: box, timer: setInterval(tik, 500) };
@@ -396,15 +564,24 @@
     var zpet = function () { chyba(''); skola(h.schoolId, h.zpet, h.skola); };
     oznam('Ukončit hru – ' + h.className + '?', 'Svět se uloží a server se vypne. Připojení žáci budou odpojeni.');
     vycisti();
-    tridyEl.appendChild(tlacitko('Ano, ukončit hru', async function () {
-      vycisti();
-      var r = await penezenka('POST', '/classes/' + encodeURIComponent(h.classId) + '/session',
-        { schoolId: h.schoolId, requestId: crypto.randomUUID(), action: 'stop' }).catch(function () { return { status: 0 }; });
-      // invalid_state = uz se ukoncuje nebo nebezi.
-      if (r.status === 200 || r.error === 'invalid_state') oznam('Hra se ukončuje.', 'Svět se ukládá, server se za chvíli vypne.');
-      else chyba(r.status === 403 ? 'Hru této třídy nemůžete ukončit.' : 'Hru se nepodařilo ukončit.');
-      tridyEl.appendChild(tlacitko('Zpět', zpet));
-    }));
+    var posli = function (akce) {
+      return penezenka('POST', '/classes/' + encodeURIComponent(h.classId) + '/session',
+        { schoolId: h.schoolId, requestId: crypto.randomUUID(), action: akce }).catch(function () { return { status: 0 }; });
+    };
+    // zamknout = nejdriv zakazat zakum zapinani (action lock, D26), aby svet po hodine hned nezapli znovu.
+    var ukonci = function (zamknout) {
+      return async function () {
+        vycisti();
+        if (zamknout && (await posli('lock')).status !== 200) chyba(t('lockFail'));
+        var r = await posli('stop');
+        // invalid_state = uz se ukoncuje nebo nebezi.
+        if (r.status === 200 || r.error === 'invalid_state') oznam('Hra se ukončuje.', 'Svět se ukládá, server se za chvíli vypne.');
+        else chyba(r.status === 403 ? 'Hru této třídy nemůžete ukončit.' : 'Hru se nepodařilo ukončit.');
+        tridyEl.appendChild(tlacitko('Zpět', zpet));
+      };
+    };
+    tridyEl.appendChild(tlacitko('Ano, ukončit hru', ukonci(false)));
+    if (h.pupilStart) tridyEl.appendChild(tlacitko(t('stopLockBtn'), ukonci(true)));
     tridyEl.appendChild(tlacitko('Zpět', zpet));
   }
 
@@ -442,6 +619,14 @@
       { schoolId: h.schoolId, requestId: crypto.randomUUID(), action: akce }).catch(function () { return { status: 0 }; });
     await skola(h.schoolId, h.zpet, h.skola);
     if (r.status !== 200) chyba(r.status === 403 ? chyby.zakaz : r.error === 'invalid_state' ? chyby.stav : chyby.jine);
+  }
+
+  // Zamek zapinani zaky (D26, action lock/unlock), v kazdem stavu hry.
+  function zamekZaku(h) {
+    var nejde = t('lockFail');
+    return tlacitko(t(h.pupilStart ? 'lockBtn' : 'unlockBtn', { cls: h.className }), function () {
+      akceTridy(h, h.pupilStart ? 'lock' : 'unlock', { zakaz: nejde, stav: nejde, jine: nejde });
+    });
   }
 
   // Reset sveta (POST …/reset): jen zastavena trida. Dva kroky; druhy chce opsat nazev tridy.
@@ -572,7 +757,7 @@
     var tridy = (r.data.classes || []).filter(function (t) { return t.gameKey; });
     if (!tridy.length) { tridyEl.appendChild(popisek('Žádná třída školy není zapsaná do Dopravy.')); return; }
     tridy.forEach(function (t) {
-      var h = { schoolId: schoolId, classId: t.classId, className: t.className || 'Třída', zpet: zpet, skola: nazev, resetPending: !!t.resetPending };
+      var h = { schoolId: schoolId, classId: t.classId, className: t.className || 'Třída', zpet: zpet, skola: nazev, resetPending: !!t.resetPending, pupilStart: t.pupilStart };
       if (BEZI.indexOf(t.session) !== -1) {
         var role = t.canMayor ? 'Vstoupit jako starosta – ' : 'Sledovat – ';
         tridyEl.appendChild(tlacitko(role + h.className, function () { tridniListek(schoolId, t.classId, null); }));
@@ -600,6 +785,8 @@
       } else {
         tridyEl.appendChild(popisek(h.className + (t.resetPending ? ' – nový svět čeká na spuštění' : ' – hra neběží')));
       }
+      // Stara penezenka pole pupilStart nevraci → zadne tlacitko.
+      if (t.canManage && t.pupilStart !== undefined) tridyEl.appendChild(zamekZaku(h));
     });
   }
 
