@@ -17,6 +17,7 @@
 #include "../economy_type.h"
 #include "../edu_wallet_gui.h"
 #include "../settings_internal.h"
+#include "../settings_table.h"
 #include "../map_type.h"
 
 #include "../safeguards.h"
@@ -164,16 +165,26 @@ TEST_CASE("Edu settings - the class server config fits the setting ranges")
 	}
 }
 
+/** Find a setting in the [misc] table, which GetSettingFromName() does not search. */
+static const SettingDesc *GetMiscSetting(std::string_view name)
+{
+	for (const auto &desc : _misc_settings) {
+		const SettingDesc *sd = GetSettingDesc(desc);
+		if (sd->GetName() == name) return sd;
+	}
+	return nullptr;
+}
+
 TEST_CASE("Edu settings - prefer_sprite_font defaults to the sprite font")
 {
 #if defined(WITH_FREETYPE) || defined(_WIN32) || defined(WITH_COCOA)
-	const SettingDesc *sd = GetSettingFromName("prefer_sprite_font");
+	const SettingDesc *sd = GetMiscSetting("prefer_sprite_font");
 	REQUIRE(sd != nullptr);
 	REQUIRE(sd->IsIntSetting());
 	CHECK(sd->AsIntSetting()->IsBoolSetting());
 	CHECK(sd->AsIntSetting()->GetDefaultValue() == 1);
 #else
 	/* Builds without TrueType (the dedicated server) have no font setting; the web client has. */
-	CHECK(GetSettingFromName("prefer_sprite_font") == nullptr);
+	CHECK(GetMiscSetting("prefer_sprite_font") == nullptr);
 #endif
 }

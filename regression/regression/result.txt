@@ -1371,20 +1371,20 @@ ERROR: IsEnd() is invalid as Begin() is never called
   GetBankBalance():                  100000
   GetName():                         (null : 0x00000000)
   GetLoanAmount():                   100000
-  GetMaxLoanAmount():                2000000000
-  GetLoanInterval():                 10000
+  GetMaxLoanAmount():                1999950000
+  GetLoanInterval():                 75000
   SetLoanAmount(1):                  false
   SetLoanAmount(100):                false
-  SetLoanAmount(10000):              true
-  GetLastErrorString():              ERR_NONE
-  GetBankBalance():                  10000
-  GetLoanAmount():                   10000
-  SetMinimumLoanAmount(31337):       true
-  GetBankBalance():                  40000
-  GetLoanAmount():                   40000
-  SetLoanAmount(10000):              true
-  GetBankBalance():                  2000000000
-  GetLoanAmount():                   2000000000
+  SetLoanAmount(10000):              false
+  GetLastErrorString():              ERR_PRECONDITION_FAILED
+  GetBankBalance():                  100000
+  GetLoanAmount():                   100000
+  SetMinimumLoanAmount(31337):       false
+  GetBankBalance():                  100000
+  GetLoanAmount():                   100000
+  SetLoanAmount(10000):              false
+  GetBankBalance():                  100000
+  GetLoanAmount():                   100000
   GetCompanyHQ():                    -1
   BuildCompanyHQ():                  true
   GetCompanyHQ():                    33151
@@ -10493,22 +10493,22 @@ ERROR: IsEnd() is invalid as Begin() is never called
     23 => 652
     25 => 563
   HasStatue():                     false
-  IsActionAvailable(BUILD_STATUE): true
-  PerformTownAction(BUILD_STATUE): true
   IsActionAvailable(BUILD_STATUE): false
-  HasStatue():                     true
+  PerformTownAction(BUILD_STATUE): false
+  IsActionAvailable(BUILD_STATUE): false
+  HasStatue():                     false
   GetRoadReworkDuration():         0
-  IsActionAvailable(ROAD_REBUILD): true
-  PerformTownAction(ROAD_REBUILD): true
-  IsActionAvailable(ROAD_REBUILD): true
-  GetRoadReworkDuration():         6
+  IsActionAvailable(ROAD_REBUILD): false
+  PerformTownAction(ROAD_REBUILD): false
+  IsActionAvailable(ROAD_REBUILD): false
+  GetRoadReworkDuration():         0
   GetExclusiveRightsCompany():     -1
   GetExclusiveRightsDuration():    0
-  IsActionAvailable(BUY_RIGHTS):   true
-  PerformTownAction(BUY_RIGHTS):   true
   IsActionAvailable(BUY_RIGHTS):   false
-  GetExclusiveRightsCompany():     1
-  GetExclusiveRightsDuration():    12
+  PerformTownAction(BUY_RIGHTS):   false
+  IsActionAvailable(BUY_RIGHTS):   false
+  GetExclusiveRightsCompany():     -1
+  GetExclusiveRightsDuration():    0
 
 --Tunnel--
   IsTunnelTile():       false
@@ -10559,9 +10559,9 @@ ERROR: IsEnd() is invalid as Begin() is never called
     GetLocation():       33417
     GetEngineType():     153
     GetUnitNumber():     1
-    GetAge():            0
+    GetAge():            1
     GetMaxAge():         5490
-    GetAgeLeft():        5490
+    GetAgeLeft():        5489
     GetCurrentSpeed():   7
     GetRunningCost():    421
     GetProfitThisYear(): 0
@@ -10574,53 +10574,53 @@ ERROR: IsEnd() is invalid as Begin() is never called
     IsInDepot():         false
     GetNumWagons():      1
     GetWagonEngineType(): 153
-    GetWagonAge():       0
+    GetWagonAge():       1
     GetLength():         8
   GetOwner():           1
-  BuildVehicle():       14
-  IsValidVehicle(14):   true
-  IsInDepot(14):        true
-  IsStoppedInDepot(14): true
+  BuildVehicle():       1048575
+  IsValidVehicle(14):   false
+  IsInDepot(14):        false
+  IsStoppedInDepot(14): false
   IsValidVehicle(15):   false
   IsInDepot(15):        false
   IsStoppedInDepot(15): false
-  BuildVehicle():       16
-  IsValidVehicle(16):   true
-  IsInDepot(16):        true
-  IsStoppedInDepot(16): true
+  BuildVehicle():       1048575
+  IsValidVehicle(16):   false
+  IsInDepot(16):        false
+  IsStoppedInDepot(16): false
   BuildRailDepot():     true
-  BuildVehicle():       17
-  BuildVehicle():       18
-  BuildVehicle():       19
-  IsValidVehicle(17):   true
-  IsValidVehicle(18):   true
+  BuildVehicle():       1048575
+  BuildVehicle():       14
+  BuildVehicle():       15
+  IsValidVehicle(17):   false
+  IsValidVehicle(18):   false
   IsValidVehicle(19):   false
-  MoveWagonChain():     true
-  GetNumWagons():       3
-  GetLength():          24
-  GetWagonEngineType(): 9
-  GetWagonAge():        0
-  GetWagonEngineType(): 27
-  GetWagonAge():        0
-  GetWagonEngineType(): 27
-  GetWagonAge():        0
+  MoveWagonChain():     false
+  GetNumWagons():       -1
+  GetLength():          -1
   GetWagonEngineType(): 65535
   GetWagonAge():        -1
-  GetVehicleType():     3
-  GetLength():          -1
+  GetWagonEngineType(): 65535
+  GetWagonAge():        -1
+  GetWagonEngineType(): 65535
+  GetWagonAge():        -1
+  GetWagonEngineType(): 65535
+  GetWagonAge():        -1
+  GetVehicleType():     0
+  GetLength():          16
   --Refit--
     GetBuildWithRefitCapacity(): -1
     GetBuildWithRefitCapacity(): 0
     GetBuildWithRefitCapacity(): 160
     GetBuildWithRefitCapacity(): -1
-    BuildVehicleWithRefit():     20
-    GetCapacity():               160
-    GetCapacity():               0
-    GetRefitCapacity():          160
-    RefitVehicle():              true
-    GetCapacity():               0
-    GetCapacity():               160
-    SellVehicle():               true
+    BuildVehicleWithRefit():     1048575
+    GetCapacity():               -1
+    GetCapacity():               -1
+    GetRefitCapacity():          -1
+    RefitVehicle():              false
+    GetCapacity():               -1
+    GetCapacity():               -1
+    SellVehicle():               false
   --Errors--
     RefitVehicle():        false
     GetLastErrorString():  ERR_VEHICLE_NOT_IN_DEPOT
@@ -10630,96 +10630,66 @@ ERROR: IsEnd() is invalid as Begin() is never called
     GetLastErrorString():  ERR_UNKNOWN
 
 --VehicleList--
-  Count():             5
-  InDepot Count():     4
+  Count():             3
+  InDepot Count():     2
   RoadVehicle Count(): 2
   Location ListDump:
     13 => 33417
     12 => 33417
-    14 => 32119
-    16 => 28479
-    17 => 10008
+    14 => 10008
   EngineType ListDump:
-    14 => 219
-    16 => 204
     13 => 153
     12 => 153
-    17 => 9
+    14 => 27
   UnitNumber ListDump:
     13 => 2
-    17 => 1
-    16 => 1
-    14 => 1
     12 => 1
+    14 => -1
   Age ListDump:
-    17 => 1
-    16 => 1
-    14 => 1
-    13 => 1
     12 => 1
+    14 => 0
+    13 => 0
   MaxAge ListDump:
-    16 => 10980
-    14 => 10980
-    17 => 7320
     13 => 5490
     12 => 5490
+    14 => -1
   AgeLeft ListDump:
-    16 => 10979
-    14 => 10979
-    17 => 7319
-    13 => 5489
+    13 => 5490
     12 => 5489
+    14 => -1
   CurrentSpeed ListDump:
-    12 => 27
-    17 => 0
-    16 => 0
-    14 => 0
+    12 => 13
     13 => 0
+    14 => -1
   RunningCost ListDump:
-    14 => 2756
-    17 => 2296
-    16 => 2296
     13 => 421
     12 => 421
+    14 => -1
   ProfitThisYear ListDump:
-    17 => 0
-    16 => 0
-    14 => 0
-    13 => 0
-    12 => -1
-  ProfitLastYear ListDump:
-    17 => 0
-    16 => 0
-    14 => 0
     13 => 0
     12 => 0
+    14 => -1
+  ProfitLastYear ListDump:
+    13 => 0
+    12 => 0
+    14 => -1
   CurrentValue ListDump:
-    14 => 30761
-    16 => 30468
-    17 => 22265
     13 => 5947
     12 => 5947
+    14 => 1447
   VehicleType ListDump:
-    14 => 3
-    16 => 2
     13 => 1
     12 => 1
-    17 => 0
+    14 => 0
   RoadType ListDump:
     13 => 0
     12 => 0
-    17 => -1
-    16 => -1
     14 => -1
   VehicleType ListDump:
     13 => 12
     12 => 12
-    17 => 0
-    16 => 0
     14 => 0
   VehicleType ListDump:
-    17 => 0
-    16 => 0
     14 => 0
     13 => 0
     12 => 0
@@ -10768,28 +10738,24 @@ ERROR: IsEnd() is invalid as Begin() is never called
   UnshareOrders():       true
   AppendOrder():         true
   GetStopLocation():     -1
-  BuildVehicle():        20
+  BuildVehicle():        1048575
   BuildRailStation():    true
-  AppendOrder():         true
-  GetOrderCount():       1
-  GetStopLocation():     2
-  SetStopLocation():     true
-  GetStopLocation():     1
+  AppendOrder():         false
+  GetOrderCount():       -1
+  GetStopLocation():     -1
+  SetStopLocation():     false
+  GetStopLocation():     -1
 
 --VehicleList_Station--
-  Count():             1
-  Location ListDump:
-    20 => 23596
-  foreach():
-    20 => 23596
   Count():             0
   Location ListDump:
   foreach():
-  Count():             1
+  Count():             0
   Location ListDump:
-    20 => 23596
   foreach():
-    20 => 23596
+  Count():             0
+  Location ListDump:
+  foreach():
 
 --Company Gender--
   GetPresidentGender():              1
@@ -10826,16 +10792,6 @@ ERROR: IsEnd() is invalid as Begin() is never called
       EventName:         CompanyRenamed
       CompanyID:         1
       CompanyName:       Little Frutford Transport
-  GetNextEvent:          instance
-    GetEventType:        28
-      EventName:         RoadReconstruction
-      CompanyID:         1
-      TownID:            12
-  GetNextEvent:          instance
-    GetEventType:        27
-      EventName:         ExclusiveTransportRights
-      CompanyID:         1
-      TownID:            12
   IsEventWaiting:        false
 
 --Math--
@@ -10903,57 +10859,57 @@ ERROR: IsEnd() is invalid as Begin() is never called
   DemolishTile():       true
   GetCosts():           120
   LowerTile():          false
-  RaiseTile():          true
-  GetCosts():           60561
+  RaiseTile():          false
+  GetCosts():           0
+  LowerTile():          false
+  GetCosts():           0
   LowerTile():          true
-  GetCosts():           561
-  LowerTile():          true
-  RaiseTile():          true
-  GetCosts():           30958
+  RaiseTile():          false
+  GetCosts():           539
   RaiseTile():          false
   LowerTile():          false
   LowerTile():          true
-  RaiseTile():          true
-  LowerTile():          true
-  GetCosts():           2778
-  LowerTile():          false
-  LowerTile():          true
   RaiseTile():          false
-  LowerTile():          true
   LowerTile():          false
-  RaiseTile():          true
-  LowerTile():          true
-  GetCosts():           5701
-  RaiseTile():          true
-  LowerTile():          true
-  GetCosts():           16055
+  GetCosts():           606
+  LowerTile():          false
+  LowerTile():          false
   RaiseTile():          false
-  LowerTile():          true
-  GetCosts():           2076
-  RaiseTile():          true
-  RaiseTile():          true
-  GetCosts():           10222
-  LevelTiles():         true
+  LowerTile():          false
+  LowerTile():          false
+  RaiseTile():          false
+  LowerTile():          false
+  GetCosts():           0
+  RaiseTile():          false
+  LowerTile():          false
+  GetCosts():           0
+  RaiseTile():          false
+  LowerTile():          false
+  GetCosts():           0
+  RaiseTile():          false
+  RaiseTile():          false
+  GetCosts():           0
   LevelTiles():         false
-  GetCosts():           9628
-  LevelTiles():         true
-  LevelTiles():         true
-  GetCosts():           288029
-  LowerTile():          false
-  RaiseTile():          true
-  RaiseTile():          false
-  LowerTile():          true
-  GetCosts():           6099
-  RaiseTile():          true
-  LowerTile():          true
-  LowerTile():          false
-  GetCosts():           1167
-  RaiseTile():          false
-  LowerTile():          true
+  LevelTiles():         false
+  GetCosts():           0
+  LevelTiles():         false
+  LevelTiles():         false
+  GetCosts():           0
   LowerTile():          false
   RaiseTile():          false
-  RaiseTile():          true
-  GetCosts():           38996
+  RaiseTile():          false
+  LowerTile():          false
+  GetCosts():           0
+  RaiseTile():          false
+  LowerTile():          false
+  LowerTile():          false
+  GetCosts():           0
+  RaiseTile():          false
+  LowerTile():          false
+  LowerTile():          false
+  RaiseTile():          false
+  RaiseTile():          false
+  GetCosts():           0
 --Valuate() with excessive CPU usage--
 constructor failed with: excessive CPU usage in list filter function
 Your script made an error: excessive CPU usage in valuator function
